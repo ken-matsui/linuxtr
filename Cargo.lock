@@ -301,6 +301,7 @@ dependencies = [
  "memmap2",
  "nusb",
  "png",
+ "rustix",
  "serde",
  "serde_json",
  "signal-hook",

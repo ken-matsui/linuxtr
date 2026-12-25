@@ -52,4 +52,9 @@ impl Output {
         }
         &self.jpeg
     }
+
+    /// The frame that was encoded last.
+    pub fn jpeg(&self) -> &[u8] {
+        &self.jpeg
+    }
 }

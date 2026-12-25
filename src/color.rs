@@ -8,7 +8,8 @@
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Color {
-    pub rgb: [u8; 3],
+    /// sRGB levels, 0 to 255. Rounded only after `alpha` is applied.
+    pub rgb: [f32; 3],
     pub alpha: f32,
 }
 
@@ -40,7 +41,7 @@ pub fn generic_to_srgb(c: [f64; 3]) -> [f64; 3] {
 }
 
 fn generic(r: f64, g: f64, b: f64) -> Color {
-    Color { rgb: generic_to_srgb([r, g, b]).map(|v| v.round() as u8), alpha: 1.0 }
+    Color { rgb: generic_to_srgb([r, g, b]).map(|v| v as f32), alpha: 1.0 }
 }
 
 macro_rules! palette {
@@ -72,6 +73,8 @@ palette! {
     red_d: 110, 30, 30;
     purple: 167, 139, 250;
     cyan: 34, 211, 238;
+    magenta: 217, 70, 239;
+    magenta_d: 80, 28, 90;
     claude: 217, 119, 87;
     bar_bg: 30, 34, 48;
     // Inline colors of MonitorRenderer.swift
@@ -94,6 +97,11 @@ impl Palette {
             p if p < 75.0 => (self.orange, self.orange_d),
             _ => (self.red, self.red_d),
         }
+    }
+
+    /// CPU severity: 0 normal, 1 warning, 2 critical.
+    pub fn severity(&self, level: u8) -> (Color, Color) {
+        self.pressure(2 * level)
     }
 
     /// Memory severity: 1 normal, 2 warning, 4 critical, as on macOS.

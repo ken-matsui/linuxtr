@@ -3,17 +3,31 @@
 use crate::snapshot::AgentKind;
 use jiff::civil::Time;
 use serde::Deserialize;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+
+/// The two versions of MacTR.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Layout {
+    /// The original by beret21: CPU, GPU, memory, disk and system.
+    #[default]
+    Monitor,
+    /// The one by m1ng-li, with Claude Code and Codex in the middle.
+    Agents,
+}
 
 #[derive(Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Config {
+    pub layout: Layout,
     /// 1 to 10, as in MacTR's settings.
     pub brightness: u8,
     /// For a panel mounted the other way round.
     pub upside_down: bool,
     /// Seconds between frames while nothing moves.
     pub interval: f64,
+    /// Mount point of a second drive for the disk panel.
+    pub external_disk: Option<PathBuf>,
     /// Frames per second while something moves.
     pub animation_fps: f64,
     pub left_agent: AgentKind,
@@ -32,9 +46,11 @@ pub struct Night {
 impl Default for Config {
     fn default() -> Self {
         Self {
+            layout: Layout::Monitor,
             brightness: 5,
             upside_down: false,
-            interval: 0.5,
+            interval: 1.0,
+            external_disk: None,
             animation_fps: 15.0,
             left_agent: AgentKind::Claude,
             right_agent: AgentKind::Codex,
@@ -71,7 +87,7 @@ mod tests {
     fn the_example_is_the_default() {
         let example: Config = toml::from_str(include_str!("../config.example.toml")).unwrap();
         let default = Config::default();
-        assert_eq!(example.brightness, default.brightness);
+        assert_eq!((example.layout, example.brightness), (default.layout, default.brightness));
         assert_eq!(example.interval, default.interval);
         assert_eq!((example.left_agent, example.right_agent), (default.left_agent, default.right_agent));
         assert!(example.night.is_none());

@@ -2,6 +2,7 @@
 
 use jiff::ZonedDateTime;
 use jiff::tz::TimeZone;
+use std::collections::VecDeque;
 
 /// The instant a frame depicts. All animation derives from it.
 #[derive(Clone)]
@@ -27,8 +28,15 @@ pub struct Cpu {
     /// Percentages; performance cores first, then efficiency cores.
     pub per_core: Vec<f64>,
     pub performance_cores: usize,
+    /// How many seconds each core has been saturated.
+    pub saturated: Vec<Option<f64>>,
     pub total: f64,
     pub load: [f64; 3],
+}
+
+impl Cpu {
+    /// The percentage from which a core counts as saturated.
+    pub const SATURATED: f64 = 80.0;
 }
 
 #[derive(Clone, Default, Debug)]
@@ -43,6 +51,67 @@ pub struct Memory {
     pub available: u64,
     /// 1 normal, 2 warning, 4 critical.
     pub pressure: u8,
+    /// `None` if the kernel does not report it.
+    pub swap: Option<Swap>,
+}
+
+impl Memory {
+    pub fn percent(&self) -> f64 {
+        (self.total - self.available) as f64 / self.total as f64 * 100.0
+    }
+}
+
+#[derive(Clone, Default, Debug)]
+pub struct Swap {
+    /// Bytes on disk, without the compressed pool in RAM.
+    pub used: u64,
+    pub flow: Flow,
+}
+
+/// Bytes per second: received or read, and sent or written.
+#[derive(Clone, Copy, Default, Debug)]
+pub struct Flow {
+    pub input: f64,
+    pub output: f64,
+}
+
+#[derive(Clone, Default, Debug)]
+pub struct Gpu {
+    /// 0 if unknown.
+    pub cores: u32,
+    /// Percentages.
+    pub device: u32,
+    pub renderer: u32,
+    pub tiler: u32,
+    pub memory_used: u64,
+    pub memory_allocated: u64,
+}
+
+#[derive(Clone, Default, Debug)]
+pub struct Volume {
+    pub name: String,
+    pub mounted: bool,
+    pub total: u64,
+    pub free: u64,
+}
+
+impl Volume {
+    pub fn used(&self) -> u64 {
+        self.total - self.free
+    }
+
+    pub fn percent(&self, bytes: u64) -> f64 {
+        bytes as f64 / self.total.max(1) as f64 * 100.0
+    }
+}
+
+#[derive(Clone, Default, Debug)]
+pub struct Disk {
+    pub root: Volume,
+    /// The optional second drive, and the flows of both drives while it is mounted.
+    pub external: Option<(Volume, Option<[Flow; 2]>)>,
+    /// All drives together.
+    pub flow: Flow,
 }
 
 #[derive(Clone, Default, Debug)]
@@ -50,6 +119,38 @@ pub struct System {
     pub uptime_seconds: u64,
     pub processes: usize,
     pub cpu_temperature: Option<f64>,
+    pub battery: Option<Battery>,
+    /// CPU use of this program in percent of one core.
+    pub own_cpu: f64,
+    /// Its share of all CPU time that is in use, in percent.
+    pub own_share: Option<f64>,
+    pub own_memory: u64,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Battery {
+    pub percent: u32,
+    pub charging: bool,
+}
+
+/// What the charts show: the flows at the last 60 frames.
+#[derive(Clone, Default, Debug)]
+pub struct History {
+    pub network: VecDeque<Flow>,
+    pub swap: VecDeque<Flow>,
+    pub disk: VecDeque<Flow>,
+}
+
+impl History {
+    pub fn push(&mut self, s: &Snapshot) {
+        let swap = s.memory.swap.as_ref().map_or(Flow::default(), |s| s.flow);
+        for (list, flow) in [(&mut self.network, s.network), (&mut self.swap, swap), (&mut self.disk, s.disk.flow)] {
+            if list.len() == 60 {
+                list.pop_front();
+            }
+            list.push_back(flow);
+        }
+    }
 }
 
 #[derive(Clone, Default, Debug, PartialEq)]
@@ -103,8 +204,12 @@ pub enum AgentKind {
 #[derive(Clone, Default, Debug)]
 pub struct Snapshot {
     pub cpu: Cpu,
+    pub gpu: Gpu,
     pub memory: Memory,
+    pub disk: Disk,
+    pub network: Flow,
     pub system: System,
+    pub history: History,
     pub claude: Agent,
     pub codex: Agent,
 }
@@ -114,56 +219,6 @@ impl Snapshot {
         match kind {
             AgentKind::Claude => &self.claude,
             AgentKind::Codex => &self.codex,
-        }
-    }
-
-    /// The fixed showcase data of MacTR's `--demo` and `--snapshot`, whose
-    /// cores wave with time. The reference images were made from it.
-    pub fn demo(now: &Now) -> Self {
-        const GB: u64 = 1 << 30;
-        let per_core: Vec<f64> =
-            (0..10).map(|i| 25.0 + 55.0 * (0.5 + 0.5 * (now.epoch * 1.3 + i as f64 * 0.9).sin())).collect();
-        let agent = |input, output, ago, project: &str, message: &str, current, total| Agent {
-            available: true,
-            input_tokens: input,
-            output_tokens: output,
-            seconds_since_active: Some(ago),
-            project: Some(project.into()),
-            message: Some(message.into()),
-            step: Some(Step { current, total }),
-            working: true,
-            ..Agent::default()
-        };
-        let claude = "已完成 AI Agents 面板的三项优化，改动集中在两个文件：\n\n\
-            | 文件 | 改动 |\n|---|---|\n\
-            | Collector | 解析消息与待办 |\n| Renderer | 表格化排版 |";
-        let codex = "已完成部署，四个服务全部推送到 `main`：\n\n\
-            | 服务 | 提交 | 文件 |\n|---|---|---:|\n\
-            | `api-gateway` | `a4872c56` | 24 |\n| `auth-service` | `4d6934de` | 10 |\n\
-            | `web-client` | `9b0e17aa` | 32 |\n| `job-worker` | `ac02bea6` | 88 |";
-        Self {
-            cpu: Cpu {
-                total: per_core.iter().sum::<f64>() / 10.0,
-                per_core,
-                performance_cores: 8,
-                load: [3.5, 4.2, 3.8],
-            },
-            memory: Memory {
-                installed: 32 * GB,
-                total: 32 * GB,
-                active: 9 * GB,
-                wired: 3 * GB,
-                compressed: 2 * GB,
-                available: 18 * GB,
-                pressure: 1,
-            },
-            system: System { uptime_seconds: 27 * 3600 + 3 * 60, processes: 612, cpu_temperature: Some(52.0) },
-            claude: agent(48_300_000, 512_000, 3, "MacTR", claude, 3, 4),
-            codex: Agent {
-                // MacTR computes the reset a moment before it draws the frame
-                quota: Some(Quota { used_percent: 57.0, resets_at: Some(now.epoch + 6.0 * 86400.0 - 0.001) }),
-                ..agent(60_100_000, 375_000, 6, "web-service", codex, 4, 6)
-            },
         }
     }
 }

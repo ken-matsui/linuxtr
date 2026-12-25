@@ -76,7 +76,7 @@ impl Canvas {
             return;
         }
         let alpha = (color.alpha * 255.0).round() as u32;
-        let premultiplied = color.rgb.map(|c| (c as f32 * color.alpha).round() as u32);
+        let premultiplied = color.rgb.map(|c| (c * color.alpha).round() as u32);
         for y in at.top.max(0)..(at.top + at.height as i32).min(h) {
             let m = (y - at.top) as usize * at.width as usize;
             let cov = &mask[m + (x0 - at.left) as usize..m + (x1 - at.left) as usize];
