@@ -1,0 +1,32 @@
+[Unit]
+Description=MacTR dashboard on the Thermalright Trofeo Vision LCD
+Documentation=file:%h/workspace/linuxtr/README.md
+
+[Service]
+ExecStart=%h/.local/bin/linuxtr run
+Restart=always
+RestartSec=5
+# A build may take all the CPU it wants; the dashboard needs little, but on time
+CPUWeight=200
+# Far above the normal use, so that a leak ends this service and nothing else
+MemoryMax=256M
+TasksMax=16
+
+# Reads metrics and transcripts, writes to one USB device, and nothing else
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=yes
+# The credentials of the agents are out of reach, not just unused
+InaccessiblePaths=-%h/.claude/.credentials.json -%h/.codex/auth.json -%h/.ssh -%h/.gnupg
+# No network: only netlink for USB hotplug, and local sockets for the journal
+RestrictAddressFamilies=AF_NETLINK AF_UNIX
+IPAddressDeny=any
+SystemCallArchitectures=native
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+
+[Install]
+WantedBy=default.target
