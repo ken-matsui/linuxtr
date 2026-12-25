@@ -86,7 +86,20 @@ disk space and all rates are decimal.
 The agents layout reads the logs that Claude Code and Codex write below
 `~/.claude` and `~/.codex`. It opens them for reading only, never touches
 `auth.json` or other credentials, and sends nothing anywhere: the service may not
-even open a network socket.
+even open a network socket. As in the original, today's Claude tokens include
+cached input, but not the logs of subagents.
+
+## Overhead
+
+Measured on a Core i9 with 32 threads while builds kept all of them busy. There
+was no quiet moment to measure without load.
+
+| | `monitor` | `agents`, animated |
+|---|---|---|
+| CPU | 3.5 to 3.7 % of one efficiency core | about 28 % of one efficiency core |
+| Memory of the service | 13 MiB | 19 MiB at most |
+| Disk | nothing written | nothing written |
+| USB | two frames of about 210 kB per second | up to 15 frames per second |
 
 ## Code
 
