@@ -1,8 +1,10 @@
-//! Compares frames with MacTR's own, made from the same telemetry at the same
-//! instant. `scripts/fetch-assets.sh` downloads the references.
+//! Compares frames with those of both versions of MacTR, made from the same
+//! telemetry at the same instant. `scripts/fetch-assets.sh` downloads the references.
 
+use linuxtr::config::Layout;
+use linuxtr::demo;
 use linuxtr::render::{HEIGHT, Renderer, WIDTH};
-use linuxtr::snapshot::{AgentKind, Now, Snapshot};
+use linuxtr::snapshot::{AgentKind, Now};
 use linuxtr::text::decode_png;
 use std::path::Path;
 
@@ -85,25 +87,24 @@ impl Picture {
     }
 }
 
-fn renderer() -> Renderer {
-    Renderer::new(Path::new(ASSETS), [AgentKind::Claude, AgentKind::Codex]).unwrap()
+fn renderer(layout: Layout) -> Renderer {
+    Renderer::new(Path::new(ASSETS), layout, [AgentKind::Claude, AgentKind::Codex]).unwrap()
 }
 
 fn frame(renderer: &mut Renderer, epoch: f64) -> Picture {
     let now = Now::at(epoch, jiff::tz::TimeZone::get("Asia/Shanghai").unwrap());
-    renderer.render(&Snapshot::demo(&now), &now);
-    Picture::new(WIDTH, HEIGHT, &renderer.canvas.data)
+    Picture::new(WIDTH, HEIGHT, &renderer.render(&demo::agents(&now), &now).data)
 }
 
-fn reference() -> Picture {
-    let file = std::fs::read(format!("{ASSETS}/reference/dashboard-demo.png")).expect("run scripts/fetch-assets.sh");
+fn reference(name: &str) -> Picture {
+    let file = std::fs::read(format!("{ASSETS}/reference/{name}")).expect("run scripts/fetch-assets.sh --reference");
     let image = decode_png(&file).unwrap();
     Picture::new(image.width, image.height, &image.data)
 }
 
 #[test]
-fn matches_the_reference_frame() {
-    let (ours, theirs) = (frame(&mut renderer(), REFERENCE_TIME), reference());
+fn agents_match_the_reference_frame() {
+    let (ours, theirs) = (frame(&mut renderer(Layout::Agents), REFERENCE_TIME), reference("dashboard-demo.png"));
     let d = ours.differences(&theirs);
     let share = |f: fn(f32) -> bool| d.iter().filter(|&&d| f(d)).count() as f32 / d.len() as f32;
     let (exact, close, far) = (share(|d| d == 0.0), share(|d| d <= 2.0), share(|d| d > 64.0));
@@ -117,39 +118,132 @@ fn matches_the_reference_frame() {
 
 /// Everything that is not text must agree wherever it is. The limits leave
 /// room for the antialiasing of curves, which is not the same as CoreGraphics'.
-#[test]
-fn matches_the_reference_shapes() {
-    let (ours, theirs) = (frame(&mut renderer(), REFERENCE_TIME), reference());
-    let d = ours.differences(&theirs);
-    for (name, x, y, w, h, limit) in [
-        ("top edge and accents", 0, 0, 1920, 27, 14.0),
-        ("left margin", 0, 0, 30, 480, 8.0),
-        ("gauge arc", 30, 70, 48, 140, 32.0),
-        ("core bars", 234, 40, 78, 330, 16.0),
-        ("plan of Claude", 404, 138, 550, 14, 8.0),
-        ("quota bar", 966, 446, 548, 20, 16.0),
-        ("cat", 1550, 255, 160, 100, 48.0),
-        ("memory bars", 1726, 112, 156, 14, 16.0),
-        ("bottom margin", 0, 464, 1920, 16, 8.0),
-    ] {
-        let rows = (y..y + h).flat_map(|y| (x..x + w).map(move |x| (x, y)));
-        let (worst, (wx, wy)) =
-            rows.map(|(x, y)| (d[y * WIDTH + x], (x, y))).max_by(|a, b| a.0.total_cmp(&b.0)).unwrap();
-        println!("{name}: at most {worst} levels, at {wx}, {wy}");
+fn check_shapes(differences: &[f32], areas: &[(&str, Area, f32)]) {
+    for &(name, area, limit) in areas {
+        let (worst, (x, y)) =
+            pixels(area).map(|(x, y)| (differences[y * WIDTH + x], (x, y))).max_by(|a, b| a.0.total_cmp(&b.0)).unwrap();
+        println!("{name}: at most {worst} levels, at {x}, {y}");
         assert!(worst <= limit, "{name}");
     }
 }
 
+#[test]
+fn agents_match_the_reference_shapes() {
+    let (ours, theirs) = (frame(&mut renderer(Layout::Agents), REFERENCE_TIME), reference("dashboard-demo.png"));
+    check_shapes(
+        &ours.differences(&theirs),
+        &[
+            ("top edge and accents", (0, 0, 1920, 27), 14.0),
+            ("left margin", (0, 0, 30, 480), 8.0),
+            ("gauge arc", (30, 70, 48, 140), 32.0),
+            ("core bars", (234, 40, 78, 330), 16.0),
+            ("plan of Claude", (404, 138, 550, 14), 8.0),
+            ("quota bar", (966, 446, 548, 20), 16.0),
+            ("cat", (1550, 255, 160, 100), 48.0),
+            ("memory bars", (1726, 112, 156, 14), 16.0),
+            ("bottom margin", (0, 464, 1920, 16), 8.0),
+        ],
+    );
+}
+
+/// The reference image of the original layout is from version 1.3.0. These areas
+/// have changed since; `monitor_reference` leaves them out.
+const CHANGED: &[(&str, Area)] = &[
+    ("shorter core bars, for the time of saturation", (234, 40, 132, 332)),
+    ("GPU memory in one line, and the network chart", (400, 226, 360, 238)),
+    ("memory values aligned to the right", (1064, 86, 66, 192)),
+    ("swap chart instead of a line of text", (780, 282, 360, 182)),
+    ("regular instead of medium text, after a font mix-up", (1344, 90, 160, 32)),
+    ("the same", (1344, 152, 160, 32)),
+    ("the same, instead of bold", (1550, 140, 160, 32)),
+    ("divider that was too far down", (1540, 205, 352, 3)),
+    ("the same", (1540, 272, 352, 4)),
+    ("system values aligned to the right", (1700, 215, 200, 127)),
+    ("load of the dashboard itself", (1540, 358, 352, 106)),
+];
+
+/// What moved: from, and to.
+const MOVED: &[(Area, (usize, usize))] = &[((314, 40, 32, 332), (288, 40)), ((786, 344, 346, 120), (406, 344))];
+
+type Area = (usize, usize, usize, usize);
+
+fn pixels((x, y, w, h): Area) -> impl Iterator<Item = (usize, usize)> {
+    (y..y + h).flat_map(move |y| (x..x + w).map(move |x| (x, y)))
+}
+
+/// Our frame, and the same with every comparable area taken from the reference.
+/// Also returns how many pixels are comparable.
+fn monitor_frames() -> (Picture, Picture, usize) {
+    let mut data = demo::monitor();
+    // Since version 1.3.12 a saturated core changes the color of the gauge
+    data.cpu.per_core[0] = 79.0;
+    let time = jiff::civil::date(2026, 4, 2).at(4, 58, 30, 0).to_zoned_datetime(jiff::tz::TimeZone::UTC).unwrap();
+    let now = Now::at(time.timestamp().as_second() as f64, jiff::tz::TimeZone::UTC);
+    let ours = Picture::new(WIDTH, HEIGHT, &renderer(Layout::Monitor).render(&data, &now).data);
+    let theirs = reference("monitor.png");
+    // Where in the reference each pixel is
+    let mut source: Vec<Option<(usize, usize)>> = pixels((0, 0, WIDTH, HEIGHT)).map(Some).collect();
+    for &(_, area) in CHANGED {
+        pixels(area).for_each(|(x, y)| source[y * WIDTH + x] = None);
+    }
+    for &((x0, y0, w, h), (x1, y1)) in MOVED {
+        pixels((0, 0, w, h)).for_each(|(x, y)| source[(y1 + y) * WIDTH + x1 + x] = Some((x0 + x, y0 + y)));
+    }
+    let mut expected = Picture { rgb: ours.rgb.clone(), ..ours };
+    for (i, source) in source.iter().enumerate() {
+        if let Some((x, y)) = source {
+            expected.rgb[i * 3..][..3].copy_from_slice(&theirs.rgb[(y * WIDTH + x) * 3..][..3]);
+        }
+    }
+    (ours, expected, source.iter().flatten().count())
+}
+
+#[test]
+fn monitor_matches_the_reference_frame() {
+    let (ours, expected, comparable) = monitor_frames();
+    let d = ours.differences(&expected);
+    let share = |f: fn(f32) -> bool| d.iter().filter(|&&d| f(d)).count() as f32 / comparable as f32;
+    let (exact, close, far) = (1.0 - share(|d| d > 0.0), 1.0 - share(|d| d > 2.0), share(|d| d > 64.0));
+    let (similarity, reduced) = (ours.similarity(&expected), ours.reduced(2).similarity(&expected.reduced(2)));
+    println!("comparable: {:.3} of the frame", comparable as f32 / d.len() as f32);
+    println!("identical {exact:.4}, within 2 levels {close:.4}, beyond 64 levels {far:.4}");
+    println!("similarity {similarity:.4}, at half size {reduced:.4}");
+    assert!(exact > 0.87 && close > 0.945 && far < 0.007);
+    assert!(similarity > 0.97 && reduced > 0.98);
+}
+
+#[test]
+fn monitor_matches_the_reference_shapes() {
+    let (ours, expected, _) = monitor_frames();
+    check_shapes(
+        &ours.differences(&expected),
+        &[
+            ("top edge and accents", (0, 0, 1920, 27), 14.0),
+            ("bottom margin", (0, 464, 1920, 16), 8.0),
+            ("CPU gauge", (30, 70, 48, 140), 32.0),
+            ("GPU gauge", (410, 70, 48, 140), 32.0),
+            ("memory gauge", (790, 70, 48, 140), 32.0),
+            ("disk gauge", (1170, 70, 48, 140), 32.0),
+            ("device bar", (584, 112, 160, 14), 16.0),
+            ("active bar", (964, 112, 160, 14), 16.0),
+            ("used bar", (1344, 122, 160, 14), 20.0),
+            ("battery bar", (1550, 342, 340, 16), 16.0),
+            ("network chart", (406, 387, 346, 52), 16.0),
+            ("disk chart", (1162, 387, 354, 52), 16.0),
+        ],
+    );
+}
+
 /// Hops, turns, bolts, taps, breathing and the clock, over five seconds.
 #[test]
-fn matches_the_reference_animation() {
+fn agents_match_the_reference_animation() {
     let file = std::fs::File::open(format!("{ASSETS}/reference/dashboard.gif")).expect("run scripts/fetch-assets.sh");
     let mut options = gif::DecodeOptions::new();
     options.set_color_output(gif::ColorOutput::RGBA);
     let mut decoder = options.read_info(file).unwrap();
     let (width, height) = (decoder.width() as usize, decoder.height() as usize);
     let mut screen = vec![0; width * height * 4];
-    let mut renderer = renderer();
+    let mut renderer = renderer(Layout::Agents);
     for (i, offset) in ANIMATION_OFFSETS.iter().enumerate() {
         // Frames cover only the area that changed
         let f = decoder.read_next_frame().unwrap().expect("48 frames");
