@@ -3,8 +3,10 @@
 pub mod agents;
 pub mod canvas;
 pub mod color;
+pub mod output;
 pub mod render;
 pub mod snapshot;
 pub mod system;
 pub mod text;
 pub mod tuning;
+pub mod usb;
