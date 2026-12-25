@@ -3,6 +3,7 @@
 pub mod agents;
 pub mod canvas;
 pub mod color;
+pub mod config;
 pub mod output;
 pub mod render;
 pub mod snapshot;
