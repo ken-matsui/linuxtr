@@ -1,28 +1,11 @@
-//! Compares frames with those of both versions of MacTR, made from the same
-//! telemetry at the same instant. `scripts/fetch-assets.sh` downloads the references.
+//! Compares a frame with MacTR's own, made from the same telemetry at the same
+//! instant. `scripts/fetch-assets.sh --reference` downloads it.
 
-use linuxtr::config::Layout;
 use linuxtr::demo;
 use linuxtr::render::{HEIGHT, Renderer, WIDTH};
-use linuxtr::snapshot::{AgentKind, Now};
-use linuxtr::text::decode_png;
 use std::path::Path;
 
 const ASSETS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/assets");
-
-/// When MacTR drew the reference image, from its clock, core loads and breathing.
-const REFERENCE_TIME: f64 = 1784801068.2215;
-
-/// When it drew the first frame of the reference animation, and how long each
-/// of the 48 frames took. Found by matching frames against a sweep over time.
-const ANIMATION_START: f64 = 1784801363.735;
-#[rustfmt::skip]
-const ANIMATION_OFFSETS: [f64; 48] = [
-    0.000, 0.125, 0.225, 0.330, 0.425, 0.540, 0.640, 0.740, 0.845, 0.940, 1.060, 1.155,
-    1.260, 1.365, 1.465, 1.565, 1.680, 1.780, 1.885, 1.995, 2.105, 2.205, 2.310, 2.410,
-    2.510, 2.610, 2.710, 2.815, 2.915, 3.020, 3.125, 3.230, 3.340, 3.435, 3.535, 3.630,
-    3.735, 3.830, 3.935, 4.040, 4.140, 4.245, 4.350, 4.450, 4.555, 4.665, 4.755, 4.865,
-];
 
 struct Picture {
     width: usize,
@@ -57,11 +40,6 @@ impl Picture {
         d.as_chunks::<3>().0.iter().map(|p| p[0].max(p[1]).max(p[2])).collect()
     }
 
-    fn rms(&self, other: &Self) -> f32 {
-        let sum: f32 = self.rgb.iter().zip(&other.rgb).map(|(a, b)| (a - b) * (a - b)).sum();
-        (sum / self.rgb.len() as f32).sqrt()
-    }
-
     /// Mean structural similarity of the luminance in blocks of 8 by 8 pixels.
     fn similarity(&self, other: &Self) -> f32 {
         let luma = |p: &Self, x, y| {
@@ -87,33 +65,15 @@ impl Picture {
     }
 }
 
-fn renderer(layout: Layout) -> Renderer {
-    Renderer::new(Path::new(ASSETS), layout, [AgentKind::Claude, AgentKind::Codex]).unwrap()
-}
-
-fn frame(renderer: &mut Renderer, epoch: f64) -> Picture {
-    let now = Now::at(epoch, jiff::tz::TimeZone::get("Asia/Shanghai").unwrap());
-    Picture::new(WIDTH, HEIGHT, &renderer.render(&demo::agents(&now), &now).data)
-}
-
-fn reference(name: &str) -> Picture {
-    let file = std::fs::read(format!("{ASSETS}/reference/{name}")).expect("run scripts/fetch-assets.sh --reference");
-    let image = decode_png(&file).unwrap();
-    Picture::new(image.width, image.height, &image.data)
-}
-
-#[test]
-fn agents_match_the_reference_frame() {
-    let (ours, theirs) = (frame(&mut renderer(Layout::Agents), REFERENCE_TIME), reference("dashboard-demo.png"));
-    let d = ours.differences(&theirs);
-    let share = |f: fn(f32) -> bool| d.iter().filter(|&&d| f(d)).count() as f32 / d.len() as f32;
-    let (exact, close, far) = (share(|d| d == 0.0), share(|d| d <= 2.0), share(|d| d > 64.0));
-    // At half size, small differences between glyph edges average out
-    let (similarity, reduced) = (ours.similarity(&theirs), ours.reduced(2).similarity(&theirs.reduced(2)));
-    println!("identical {exact:.4}, within 2 levels {close:.4}, beyond 64 levels {far:.4}");
-    println!("similarity {similarity:.4}, at half size {reduced:.4}");
-    assert!(exact > 0.87 && close > 0.945 && far < 0.007);
-    assert!(similarity > 0.97 && reduced > 0.98);
+fn reference() -> Picture {
+    let path = Path::new(ASSETS).join("reference/monitor.png");
+    let file = std::fs::File::open(path).expect("run scripts/fetch-assets.sh --reference");
+    let mut decoder = png::Decoder::new(std::io::BufReader::new(file));
+    decoder.set_transformations(png::Transformations::normalize_to_color8() | png::Transformations::ALPHA);
+    let mut reader = decoder.read_info().unwrap();
+    let mut data = vec![0; reader.output_buffer_size().unwrap()];
+    let info = reader.next_frame(&mut data).unwrap();
+    Picture::new(info.width as usize, info.height as usize, &data)
 }
 
 /// Everything that is not text must agree wherever it is. The limits leave
@@ -127,27 +87,8 @@ fn check_shapes(differences: &[f32], areas: &[(&str, Area, f32)]) {
     }
 }
 
-#[test]
-fn agents_match_the_reference_shapes() {
-    let (ours, theirs) = (frame(&mut renderer(Layout::Agents), REFERENCE_TIME), reference("dashboard-demo.png"));
-    check_shapes(
-        &ours.differences(&theirs),
-        &[
-            ("top edge and accents", (0, 0, 1920, 27), 14.0),
-            ("left margin", (0, 0, 30, 480), 8.0),
-            ("gauge arc", (30, 70, 48, 140), 32.0),
-            ("core bars", (234, 40, 78, 330), 16.0),
-            ("plan of Claude", (404, 138, 550, 14), 8.0),
-            ("quota bar", (966, 446, 548, 20), 16.0),
-            ("cat", (1550, 255, 160, 100), 48.0),
-            ("memory bars", (1726, 112, 156, 14), 16.0),
-            ("bottom margin", (0, 464, 1920, 16), 8.0),
-        ],
-    );
-}
-
-/// The reference image of the original layout is from version 1.3.0. These areas
-/// have changed since; `monitor_reference` leaves them out.
+/// The reference image is from version 1.3.0. These areas
+/// have changed since; `frames` leaves them out.
 const CHANGED: &[(&str, Area)] = &[
     ("shorter core bars, for the time of saturation", (234, 40, 132, 332)),
     ("GPU memory in one line, and the network chart", (400, 226, 360, 238)),
@@ -173,14 +114,14 @@ fn pixels((x, y, w, h): Area) -> impl Iterator<Item = (usize, usize)> {
 
 /// Our frame, and the same with every comparable area taken from the reference.
 /// Also returns how many pixels are comparable.
-fn monitor_frames() -> (Picture, Picture, usize) {
+fn frames() -> (Picture, Picture, usize) {
     let mut data = demo::monitor();
     // Since version 1.3.12 a saturated core changes the color of the gauge
     data.cpu.per_core[0] = 79.0;
     let time = jiff::civil::date(2026, 4, 2).at(4, 58, 30, 0).to_zoned_datetime(jiff::tz::TimeZone::UTC).unwrap();
-    let now = Now::at(time.timestamp().as_second() as f64, jiff::tz::TimeZone::UTC);
-    let ours = Picture::new(WIDTH, HEIGHT, &renderer(Layout::Monitor).render(&data, &now).data);
-    let theirs = reference("monitor.png");
+    let mut renderer = Renderer::new(Path::new(ASSETS)).unwrap();
+    let ours = Picture::new(WIDTH, HEIGHT, &renderer.render(&data, &time).data);
+    let theirs = reference();
     // Where in the reference each pixel is
     let mut source: Vec<Option<(usize, usize)>> = pixels((0, 0, WIDTH, HEIGHT)).map(Some).collect();
     for &(_, area) in CHANGED {
@@ -199,11 +140,12 @@ fn monitor_frames() -> (Picture, Picture, usize) {
 }
 
 #[test]
-fn monitor_matches_the_reference_frame() {
-    let (ours, expected, comparable) = monitor_frames();
+fn frame_matches_the_reference() {
+    let (ours, expected, comparable) = frames();
     let d = ours.differences(&expected);
     let share = |f: fn(f32) -> bool| d.iter().filter(|&&d| f(d)).count() as f32 / comparable as f32;
     let (exact, close, far) = (1.0 - share(|d| d > 0.0), 1.0 - share(|d| d > 2.0), share(|d| d > 64.0));
+    // At half size, small differences between glyph edges average out
     let (similarity, reduced) = (ours.similarity(&expected), ours.reduced(2).similarity(&expected.reduced(2)));
     println!("comparable: {:.3} of the frame", comparable as f32 / d.len() as f32);
     println!("identical {exact:.4}, within 2 levels {close:.4}, beyond 64 levels {far:.4}");
@@ -213,8 +155,8 @@ fn monitor_matches_the_reference_frame() {
 }
 
 #[test]
-fn monitor_matches_the_reference_shapes() {
-    let (ours, expected, _) = monitor_frames();
+fn shapes_match_the_reference() {
+    let (ours, expected, _) = frames();
     check_shapes(
         &ours.differences(&expected),
         &[
@@ -232,35 +174,4 @@ fn monitor_matches_the_reference_shapes() {
             ("disk chart", (1162, 387, 354, 52), 16.0),
         ],
     );
-}
-
-/// Hops, turns, bolts, taps, breathing and the clock, over five seconds.
-#[test]
-fn agents_match_the_reference_animation() {
-    let file = std::fs::File::open(format!("{ASSETS}/reference/dashboard.gif")).expect("run scripts/fetch-assets.sh");
-    let mut options = gif::DecodeOptions::new();
-    options.set_color_output(gif::ColorOutput::RGBA);
-    let mut decoder = options.read_info(file).unwrap();
-    let (width, height) = (decoder.width() as usize, decoder.height() as usize);
-    let mut screen = vec![0; width * height * 4];
-    let mut renderer = renderer(Layout::Agents);
-    for (i, offset) in ANIMATION_OFFSETS.iter().enumerate() {
-        // Frames cover only the area that changed
-        let f = decoder.read_next_frame().unwrap().expect("48 frames");
-        for (y, row) in f.buffer.chunks_exact(f.width as usize * 4).enumerate() {
-            for (x, p) in row.as_chunks::<4>().0.iter().enumerate().filter(|(_, p)| p[3] != 0) {
-                screen[((y + f.top as usize) * width + x + f.left as usize) * 4..][..4].copy_from_slice(p);
-            }
-        }
-        let theirs = Picture::new(width, height, &screen);
-        let error = |r: &mut Renderer, shift| frame(r, ANIMATION_START + offset + shift).reduced(2).rms(&theirs);
-        let now = error(&mut renderer, 0.0);
-        println!("frame {i}: rms {now:.2}");
-        // The palette and scaling of the GIF alone cause about 9 levels. Frame 12
-        // was drawn across a full second, so its clock is one ahead of its Pikachu
-        assert!(now < if i == 12 { 13.0 } else { 11.0 });
-        for shift in [-0.2, 0.2] {
-            assert!(error(&mut renderer, shift) > now + 0.5, "frame {i} would fit better {shift} s later");
-        }
-    }
 }

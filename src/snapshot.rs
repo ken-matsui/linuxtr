@@ -1,27 +1,6 @@
 //! The values the dashboard shows, independent of where they come from.
 
-use jiff::ZonedDateTime;
-use jiff::tz::TimeZone;
 use std::collections::VecDeque;
-
-/// The instant a frame depicts. All animation derives from it.
-#[derive(Clone)]
-pub struct Now {
-    pub epoch: f64,
-    pub local: ZonedDateTime,
-}
-
-impl Now {
-    pub fn at(epoch: f64, tz: TimeZone) -> Self {
-        let ts = jiff::Timestamp::from_nanosecond((epoch * 1e9) as i128).expect("time out of range");
-        Self { epoch, local: ts.to_zoned_datetime(tz) }
-    }
-
-    pub fn current() -> Self {
-        let local = ZonedDateTime::now();
-        Self { epoch: local.timestamp().as_nanosecond() as f64 / 1e9, local }
-    }
-}
 
 #[derive(Clone, Default, Debug)]
 pub struct Cpu {
@@ -153,54 +132,6 @@ impl History {
     }
 }
 
-#[derive(Clone, Default, Debug, PartialEq)]
-pub struct Step {
-    pub current: usize,
-    pub total: usize,
-}
-
-#[derive(Clone, Default, Debug)]
-pub struct Quota {
-    pub used_percent: f64,
-    pub resets_at: Option<f64>,
-}
-
-/// What one column of the agents panel shows.
-#[derive(Clone, Default, Debug)]
-pub struct Agent {
-    /// The agent's data directory exists.
-    pub available: bool,
-    /// Tokens of the local day; input includes cache reads and writes.
-    pub input_tokens: u64,
-    pub output_tokens: u64,
-    pub seconds_since_active: Option<u64>,
-    pub project: Option<String>,
-    /// The last thing the agent said, as Markdown.
-    pub message: Option<String>,
-    pub model: Option<String>,
-    pub step: Option<Step>,
-    pub quota: Option<Quota>,
-    /// Running a turn: the column breathes.
-    pub working: bool,
-    /// Finished a turn or needs the user: the column flashes.
-    pub attention: bool,
-    /// Why it waits, e.g. "permission prompt".
-    pub waiting_for: Option<String>,
-}
-
-impl Agent {
-    pub fn busy(&self) -> bool {
-        self.working || self.attention
-    }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum AgentKind {
-    Claude,
-    Codex,
-}
-
 #[derive(Clone, Default, Debug)]
 pub struct Snapshot {
     pub cpu: Cpu,
@@ -210,15 +141,4 @@ pub struct Snapshot {
     pub network: Flow,
     pub system: System,
     pub history: History,
-    pub claude: Agent,
-    pub codex: Agent,
-}
-
-impl Snapshot {
-    pub fn agent(&self, kind: AgentKind) -> &Agent {
-        match kind {
-            AgentKind::Claude => &self.claude,
-            AgentKind::Codex => &self.codex,
-        }
-    }
 }

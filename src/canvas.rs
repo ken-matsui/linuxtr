@@ -14,13 +14,6 @@ pub struct Canvas {
     mask: Vec<u8>,
 }
 
-/// Straight-alpha RGBA image.
-pub struct Image {
-    pub width: usize,
-    pub height: usize,
-    pub data: Vec<u8>,
-}
-
 #[derive(Clone, Copy)]
 pub struct Rect {
     pub x: f32,
@@ -126,101 +119,6 @@ impl Canvas {
     pub fn line(&mut self, from: (f32, f32), to: (f32, f32), width: f32, color: Color) {
         self.stroke(&polyline(&[from, to]), width, Cap::Butt, color);
     }
-
-    /// Draw a scaled image, moved by whole pixels.
-    pub fn sprite(&mut self, sprite: &Sprite, dx: i32, dy: i32) {
-        let (left, top) = (sprite.left + dx, sprite.top + dy);
-        for (y, line) in (top..).zip(sprite.data.chunks_exact(sprite.width)) {
-            for (x, s) in (left..).zip(line) {
-                if !(0..self.width as i32).contains(&x) || !(0..self.height as i32).contains(&y) {
-                    continue;
-                }
-                let p = &mut self.data[(y as usize * self.width + x as usize) * 4..][..3];
-                for i in 0..3 {
-                    p[i] = over(p[i], s[i] as u32, s[3] as u32);
-                }
-            }
-        }
-    }
-}
-
-/// An image scaled for one place, premultiplied.
-pub struct Sprite {
-    left: i32,
-    top: i32,
-    width: usize,
-    data: Vec<[u8; 4]>,
-}
-
-impl Sprite {
-    /// Scale `img` into `r`, optionally mirrored horizontally.
-    pub fn new(img: &Image, r: Rect, flip: bool) -> Self {
-        let xs = resample_weights(img.width, r.x, r.w, flip);
-        let ys = resample_weights(img.height, r.y, r.h, false);
-        let mut data = Vec::with_capacity(xs.len() * ys.len());
-        for wy in &ys {
-            for wx in &xs {
-                // Premultiplied accumulation keeps transparent pixels from bleeding in
-                let mut acc = [0f32; 4];
-                for &(sy, fy) in wy {
-                    for &(sx, fx) in wx {
-                        let s = &img.data[(sy * img.width + sx) * 4..][..4];
-                        let a = s[3] as f32 / 255.0 * fx * fy;
-                        for i in 0..3 {
-                            acc[i] += s[i] as f32 * a;
-                        }
-                        acc[3] += 255.0 * a;
-                    }
-                }
-                data.push(acc.map(|v| v.min(acc[3]).round() as u8));
-            }
-        }
-        Self { left: r.x.floor() as i32, top: r.y.floor() as i32, width: xs.len(), data }
-    }
-}
-
-/// Cubic convolution. Of the usual kernels, this one is closest to the
-/// `interpolationQuality = .high` of CoreGraphics.
-fn kernel(x: f32) -> f32 {
-    const A: f32 = -0.4;
-    let x = x.abs();
-    if x < 1.0 {
-        ((A + 2.0) * x - (A + 3.0)) * x * x + 1.0
-    } else if x < 2.0 {
-        ((A * x - 5.0 * A) * x + 8.0 * A) * x - 4.0 * A
-    } else {
-        0.0
-    }
-}
-
-/// For each covered destination pixel, the source samples and their weights.
-/// The kernel is widened to the source footprint of a pixel when shrinking.
-fn resample_weights(src: usize, start: f32, len: f32, flip: bool) -> Vec<Vec<(usize, f32)>> {
-    let scale = src as f32 / len;
-    let stretch = scale.max(1.0);
-    let first = start.floor() as i32;
-    let last = (start + len).ceil() as i32;
-    (first..last)
-        .map(|d| {
-            let mut c = (d as f32 + 0.5 - start) * scale;
-            if flip {
-                c = src as f32 - c;
-            }
-            // Fraction of this destination pixel inside the image
-            let edge = ((d as f32 + 1.0).min(start + len) - (d as f32).max(start)).clamp(0.0, 1.0);
-            let lo = (c - 2.0 * stretch - 0.5).floor() as i32;
-            let hi = (c + 2.0 * stretch + 0.5).ceil() as i32;
-            let mut w: Vec<(usize, f32)> = (lo..=hi)
-                .filter_map(|s| {
-                    let f = kernel((s as f32 + 0.5 - c) / stretch);
-                    (f != 0.0).then(|| (s.clamp(0, src as i32 - 1) as usize, f))
-                })
-                .collect();
-            let sum: f32 = w.iter().map(|w| w.1).sum();
-            w.iter_mut().for_each(|w| w.1 *= edge / sum);
-            w
-        })
-        .collect()
 }
 
 pub fn round_rect_path(r: Rect, radius: f32) -> Vec<Command> {

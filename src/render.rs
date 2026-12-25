@@ -1,14 +1,12 @@
-//! Draws the dashboards into a 1920 by 480 frame.
+//! Draws the dashboard into a 1920 by 480 frame.
 
-mod agents;
 mod monitor;
 
 use crate::canvas::{Canvas, arc_path, rect};
 use crate::color::{Color, Palette, generic_to_srgb};
-use crate::config::Layout;
-use crate::snapshot::{AgentKind, Now, Snapshot};
+use crate::snapshot::Snapshot;
 use crate::text::{Style, Text};
-use agents::AgentBoard;
+use jiff::ZonedDateTime;
 use std::path::Path;
 use zeno::Cap;
 
@@ -29,38 +27,19 @@ pub struct Renderer {
     draw: Draw,
     /// Gradient and empty panels, which never change.
     background: Vec<u8>,
-    /// Without it, the layout is `monitor`.
-    agents: Option<AgentBoard>,
 }
 
 impl Renderer {
-    pub fn new(assets: &Path, layout: Layout, agents: [AgentKind; 2]) -> std::io::Result<Self> {
+    pub fn new(assets: &Path) -> std::io::Result<Self> {
         let mut draw = Draw { canvas: Canvas::new(WIDTH, HEIGHT), c: Palette::new(), text: Text::new(assets)? };
         draw.canvas.gradient(generic_to_srgb([10.0, 12.0, 20.0]), generic_to_srgb([16.0, 18.0, 28.0]));
-        let agents = match layout {
-            Layout::Monitor => {
-                monitor::background(&mut draw);
-                None
-            }
-            Layout::Agents => {
-                AgentBoard::background(&mut draw);
-                Some(AgentBoard::new(assets, agents))
-            }
-        };
-        Ok(Self { background: draw.canvas.data.clone(), draw, agents })
+        monitor::background(&mut draw);
+        Ok(Self { background: draw.canvas.data.clone(), draw })
     }
 
-    /// Whether something moves, so that the caller raises the frame rate.
-    pub fn animating(&self, s: &Snapshot) -> bool {
-        self.agents.as_ref().is_some_and(|a| a.animating(s))
-    }
-
-    pub fn render(&mut self, s: &Snapshot, now: &Now) -> &Canvas {
+    pub fn render(&mut self, s: &Snapshot, now: &ZonedDateTime) -> &Canvas {
         self.draw.canvas.data.copy_from_slice(&self.background);
-        match &mut self.agents {
-            None => monitor::render(&mut self.draw, s, now),
-            Some(board) => board.render(&mut self.draw, s, now),
-        }
+        monitor::render(&mut self.draw, s, now);
         &self.draw.canvas
     }
 }

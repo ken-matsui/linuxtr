@@ -7,8 +7,9 @@
 use super::{Draw, PANEL_H, PANEL_W, PANEL_Y, panel_x};
 use crate::canvas::rect;
 use crate::color::Color;
-use crate::snapshot::{Battery, Cpu, Disk, Flow, Gpu, Memory, Now, Snapshot, System, Volume};
+use crate::snapshot::{Battery, Cpu, Disk, Flow, Gpu, Memory, Snapshot, System, Volume};
 use crate::text::{Weight::*, font, regular};
+use jiff::ZonedDateTime;
 use std::collections::VecDeque;
 
 /// Seconds after which a saturated core counts as chronic load.
@@ -20,7 +21,7 @@ pub fn background(d: &mut Draw) {
     }
 }
 
-pub fn render(d: &mut Draw, s: &Snapshot, now: &Now) {
+pub fn render(d: &mut Draw, s: &Snapshot, now: &ZonedDateTime) {
     d.cpu(&s.cpu, s.system.cpu_temperature);
     d.gpu(&s.gpu, s.network, &s.history.network);
     d.memory(&s.memory, &s.history.swap);
@@ -272,11 +273,11 @@ impl Draw {
         }
     }
 
-    fn system(&mut self, sys: &System, load: [f64; 3], now: &Now) {
+    fn system(&mut self, sys: &System, load: [f64; 3], now: &ZonedDateTime) {
         let (x, pw, py, ph) = (panel_x(4), PANEL_W, PANEL_Y, PANEL_H);
         let (rx, right) = (x + 20, x + pw - 20);
         self.write("SYSTEM", rx, py + 14, font(24, Bold), self.c.cyan);
-        let time = |format: &str| now.local.strftime(format).to_string();
+        let time = |format: &str| now.strftime(format).to_string();
         self.write(&time("%H:%M:%S"), x + 16, py + 48, font(56, Medium), self.c.text_w);
         self.write(&time("%Y-%m-%d"), rx, py + 130, regular(24), self.c.text_s);
         self.write(&time("%A"), rx, py + 160, regular(20), self.c.text_l);

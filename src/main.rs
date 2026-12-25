@@ -1,11 +1,11 @@
-use linuxtr::agents::AgentCollector;
+use jiff::ZonedDateTime;
 use linuxtr::canvas::Canvas;
-use linuxtr::config::{Config, Layout};
+use linuxtr::config::Config;
 use linuxtr::demo;
 use linuxtr::gpu::GpuCollector;
 use linuxtr::output::Output;
 use linuxtr::render::{HEIGHT, Renderer, WIDTH};
-use linuxtr::snapshot::{History, Now, Snapshot};
+use linuxtr::snapshot::{History, Snapshot};
 use linuxtr::storage::StorageCollector;
 use linuxtr::system::SystemCollector;
 use linuxtr::usb::{self, Panel};
@@ -42,10 +42,10 @@ fn main() {
         ["test-pattern"] => test_pattern(),
         ["telemetry"] => telemetry(),
         ["snapshot", file] => snapshot(file, None),
-        ["snapshot", file, "--demo"] => snapshot(file, Some(Now::current())),
-        ["snapshot", file, "--demo", epoch] => match epoch.parse() {
-            Ok(epoch) => snapshot(file, Some(Now::at(epoch, jiff::tz::TimeZone::system()))),
-            Err(_) => Err(Error::other("EPOCH must be a number")),
+        ["snapshot", file, "--demo"] => snapshot(file, Some(ZonedDateTime::now())),
+        ["snapshot", file, "--demo", epoch] => match epoch.parse().map(jiff::Timestamp::from_second) {
+            Ok(Ok(time)) => snapshot(file, Some(time.to_zoned_datetime(jiff::tz::TimeZone::system()))),
+            _ => Err(Error::other("EPOCH must be a number of seconds")),
         },
         ["bench"] => bench(200),
         ["bench", n] => bench(n.parse().unwrap_or(200)),
@@ -68,30 +68,25 @@ fn config() -> Result<Config> {
     Config::load(&home().join(".config/linuxtr/config.toml"))
 }
 
-fn renderer(config: &Config) -> Result<Renderer> {
+fn renderer() -> Result<Renderer> {
     let assets = std::env::var_os("LINUXTR_ASSETS").map_or_else(|| home().join(".local/share/linuxtr"), PathBuf::from);
-    Renderer::new(&assets, config.layout, [config.left_agent, config.right_agent])
+    Renderer::new(&assets)
 }
 
-/// Reads what the chosen layout shows; CPU and memory on every call, the slower
-/// metrics on every fourth.
+/// Reads CPU and memory on every call, the slower metrics on every fourth.
 struct Collector {
-    layout: Layout,
     system: SystemCollector,
     gpu: GpuCollector,
     storage: StorageCollector,
-    agents: AgentCollector,
     ticks: u32,
 }
 
 impl Collector {
     fn new(config: &Config) -> Self {
         Self {
-            layout: config.layout,
             system: SystemCollector::new(),
             gpu: GpuCollector::new(),
             storage: StorageCollector::new(config.external_disk.clone()),
-            agents: AgentCollector::new(&home()),
             ticks: 0,
         }
     }
@@ -101,14 +96,9 @@ impl Collector {
         s.memory = self.system.memory();
         if self.ticks % 4 == 0 {
             s.system = self.system.system();
-            match self.layout {
-                Layout::Monitor => {
-                    s.gpu = self.gpu.collect();
-                    s.network = self.storage.network();
-                    s.disk = self.storage.disk();
-                }
-                Layout::Agents => [s.claude, s.codex] = self.agents.collect(&Now::current()),
-            }
+            s.gpu = self.gpu.collect();
+            s.network = self.storage.network();
+            s.disk = self.storage.disk();
         }
         self.ticks += 1;
     }
@@ -158,7 +148,7 @@ fn termination() -> Result<Receiver<()>> {
 
 fn run() -> Result<()> {
     let config = config()?;
-    let mut renderer = renderer(&config)?;
+    let mut renderer = renderer()?;
     let mut output = Output::new(config.brightness, config.upside_down);
     let stop = termination()?;
     let snapshots = collect_in_background(&config);
@@ -178,8 +168,8 @@ fn run() -> Result<()> {
             }),
             Some(panel) => {
                 if Instant::now() >= due {
-                    let now = Now::current();
-                    let period = if config.night.as_ref().is_some_and(|n| n.contains(now.local.time())) {
+                    let now = ZonedDateTime::now();
+                    let period = if config.night.as_ref().is_some_and(|n| n.contains(now.time())) {
                         output.encode(&black());
                         3.0
                     } else {
@@ -187,7 +177,7 @@ fn run() -> Result<()> {
                         history.push(&snapshot);
                         snapshot.history = history.clone();
                         output.encode(renderer.render(&snapshot, &now));
-                        if renderer.animating(&snapshot) { 1.0 / config.animation_fps } else { config.interval }
+                        config.interval
                     };
                     due = Instant::now().max(due + Duration::from_secs_f64(period));
                 }
@@ -274,12 +264,12 @@ fn telemetry() -> Result<()> {
     Ok(())
 }
 
-fn snapshot(file: &str, demo: Option<Now>) -> Result<()> {
+fn snapshot(file: &str, demo: Option<ZonedDateTime>) -> Result<()> {
     let config = config()?;
-    let mut renderer = renderer(&config)?;
+    let mut renderer = renderer()?;
     let canvas = match demo {
-        Some(now) => renderer.render(&demo_data(&config, &now), &now),
-        None => renderer.render(&read_once(&config), &Now::current()),
+        Some(now) => renderer.render(&demo::monitor(), &now),
+        None => renderer.render(&read_once(&config), &ZonedDateTime::now()),
     };
     if Path::new(file).extension().is_some_and(|e| e == "jpg") {
         return std::fs::write(file, Output::new(config.brightness, true).encode(canvas));
@@ -290,23 +280,16 @@ fn snapshot(file: &str, demo: Option<Now>) -> Result<()> {
     Ok(())
 }
 
-fn demo_data(config: &Config, now: &Now) -> Snapshot {
-    match config.layout {
-        Layout::Monitor => demo::monitor(),
-        Layout::Agents => demo::agents(now),
-    }
-}
-
 fn bench(frames: u32) -> Result<()> {
     let config = config()?;
-    let mut renderer = renderer(&config)?;
+    let mut renderer = renderer()?;
     let mut output = Output::new(config.brightness, config.upside_down);
-    let start = Now::current();
+    let start = ZonedDateTime::now();
     let (mut render, mut encode, mut bytes) = (Duration::ZERO, Duration::ZERO, 0);
     for i in 0..frames {
-        let now = Now::at(start.epoch + i as f64 / config.animation_fps, jiff::tz::TimeZone::system());
+        let now = &start + jiff::Span::new().seconds(i);
         let t = Instant::now();
-        let canvas = renderer.render(&demo_data(&config, &now), &now);
+        let canvas = renderer.render(&demo::monitor(), &now);
         render += t.elapsed();
         let t = Instant::now();
         bytes += output.encode(canvas).len();

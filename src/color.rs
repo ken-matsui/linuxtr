@@ -46,7 +46,7 @@ fn generic(r: f64, g: f64, b: f64) -> Color {
 
 macro_rules! palette {
     ($($name:ident: $r:expr, $g:expr, $b:expr;)*) => {
-        /// The colors of `DesignTokens.swift`, plus the few defined inline in the renderer.
+        /// The colors of `DesignTokens.swift`.
         pub struct Palette { $(pub $name: Color,)* }
         impl Palette {
             pub fn new() -> Self {
@@ -57,7 +57,6 @@ macro_rules! palette {
 }
 
 palette! {
-    bg_top: 10, 12, 20;
     panel_bg: 20, 23, 34;
     border: 38, 42, 58;
     text_w: 230, 235, 245;
@@ -75,13 +74,7 @@ palette! {
     cyan: 34, 211, 238;
     magenta: 217, 70, 239;
     magenta_d: 80, 28, 90;
-    claude: 217, 119, 87;
     bar_bg: 30, 34, 48;
-    // Inline colors of MonitorRenderer.swift
-    lightning: 255.0, 0.9 * 255.0, 0.15 * 255.0;
-    paw: 244, 150, 174;
-    keyboard: 210, 216, 230;
-    outline: 30, 34, 48;
 }
 
 impl Default for Palette {

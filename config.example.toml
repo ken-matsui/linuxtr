@@ -1,31 +1,18 @@
 # Copy to ~/.config/linuxtr/config.toml and restart the service.
 # The values below are the defaults.
 
-# "monitor": CPU, GPU, memory, disk and system, as in the original MacTR
-# "agents":  CPU, Claude Code and Codex, and memory, as in m1ng-li's version
-layout = "monitor"
-
 # 1 to 10, as in MacTR's settings
 brightness = 5
 
 # Set this if the picture is upside down
 upside_down = false
 
-# Seconds between frames while nothing moves. Each frame adds a bar to the
-# charts, which show 60 of them. MacTR offers 0.5, 1 and 2.
+# Seconds between frames. Each frame adds a bar to the charts, which show 60 of
+# them. MacTR offers 0.5, 1 and 2.
 interval = 1.0
 
-# Mount point of a second drive for the disk panel of "monitor"
+# Mount point of a second drive for the disk panel
 # external_disk = "/mnt/backup"
 
-# Turn the panel black at night. m1ng-li's version does this from 18:30 to 09:00.
+# Turn the panel black at night
 # night = { from = "18:30", to = "09:00" }
-
-# The rest applies to the layout "agents".
-
-# "claude" or "codex"
-left_agent = "claude"
-right_agent = "codex"
-
-# Frames per second while an agent works or the CPU load exceeds 55 %
-animation_fps = 15

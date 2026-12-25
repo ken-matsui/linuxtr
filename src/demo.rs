@@ -59,7 +59,6 @@ pub fn monitor() -> Snapshot {
             swap: flows(written, read),
             disk: flows(read, written),
         },
-        ..Snapshot::default()
     }
 }
 
@@ -70,63 +69,6 @@ pub fn monitor_with_external_disk() -> Snapshot {
     let flows = [Flow { input: 12.4e6, output: 7.1e6 }, Flow { input: 2.6e6, output: 0.9e6 }];
     s.disk.external = Some((volume, Some(flows)));
     s
-}
-
-/// The showcase data of m1ng-li's version, whose cores wave with time. Its
-/// reference images were made from it.
-pub fn agents(now: &Now) -> Snapshot {
-    let per_core: Vec<f64> =
-        (0..10).map(|i| 25.0 + 55.0 * (0.5 + 0.5 * (now.epoch * 1.3 + i as f64 * 0.9).sin())).collect();
-    let agent = |input, output, ago, project: &str, message: &str, current, total| Agent {
-        available: true,
-        input_tokens: input,
-        output_tokens: output,
-        seconds_since_active: Some(ago),
-        project: Some(project.into()),
-        message: Some(message.into()),
-        step: Some(Step { current, total }),
-        working: true,
-        ..Agent::default()
-    };
-    let claude = "已完成 AI Agents 面板的三项优化，改动集中在两个文件：\n\n\
-        | 文件 | 改动 |\n|---|---|\n\
-        | Collector | 解析消息与待办 |\n| Renderer | 表格化排版 |";
-    let codex = "已完成部署，四个服务全部推送到 `main`：\n\n\
-        | 服务 | 提交 | 文件 |\n|---|---|---:|\n\
-        | `api-gateway` | `a4872c56` | 24 |\n| `auth-service` | `4d6934de` | 10 |\n\
-        | `web-client` | `9b0e17aa` | 32 |\n| `job-worker` | `ac02bea6` | 88 |";
-    Snapshot {
-        cpu: Cpu {
-            total: per_core.iter().sum::<f64>() / 10.0,
-            per_core,
-            performance_cores: 8,
-            load: [3.5, 4.2, 3.8],
-            ..Cpu::default()
-        },
-        memory: Memory {
-            installed: 32 * GB,
-            total: 32 * GB,
-            active: 9 * GB,
-            wired: 3 * GB,
-            compressed: 2 * GB,
-            available: 18 * GB,
-            pressure: 1,
-            ..Memory::default()
-        },
-        system: System {
-            uptime_seconds: 27 * 3600 + 3 * 60,
-            processes: 612,
-            cpu_temperature: Some(52.0),
-            ..System::default()
-        },
-        claude: agent(48_300_000, 512_000, 3, "MacTR", claude, 3, 4),
-        codex: Agent {
-            // MacTR computes the reset a moment before it draws the frame
-            quota: Some(Quota { used_percent: 57.0, resets_at: Some(now.epoch + 6.0 * 86400.0 - 0.001) }),
-            ..agent(60_100_000, 375_000, 6, "web-service", codex, 4, 6)
-        },
-        ..Snapshot::default()
-    }
 }
 
 /// The heights of the chart bars in the reference image, in pixels: network
