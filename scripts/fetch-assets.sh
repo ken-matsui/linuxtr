@@ -1,6 +1,6 @@
 #!/bin/sh
-# Download fonts and sprites, and with --reference also MacTR's own images for
-# the visual tests. Usage: scripts/fetch-assets.sh [--reference] [DIRECTORY]
+# Download fonts and sprites, and with --reference also the images of both
+# versions of MacTR for the visual tests. Usage: scripts/fetch-assets.sh [--reference] [DIRECTORY]
 set -eu
 cd "$(dirname "$0")/.."
 
@@ -12,6 +12,7 @@ fi
 dest=${1:-assets}
 mkdir -p "$dest"
 
+original=https://raw.githubusercontent.com/beret21/MacTR/fa71116
 mactr=https://raw.githubusercontent.com/m1ng-li/mac-thermalright-ai-monitor/18679ed2997b731c5651294eb7b8a52cccc8b3ff
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
@@ -52,6 +53,8 @@ sprite PikachuAsset.swift pikachu.png 29a6ad9559d1c914af8774ebf21ff1868aea3e958d
 sprite BongoCatAsset.swift bongocat.png 20f059838fa160048c9cca632c83493df03a703dbe2d3f6a4b0fc4881d3a9fe7
 
 if [ -n "$reference" ]; then
+    download "$original/img/monitor-final.png" reference/monitor.png \
+        72457f745b0c953bd6e7a122c7c3588ae54fdf92fd4d8a483b085a07148bded3
     download "$mactr/img/dashboard-demo.png" reference/dashboard-demo.png \
         9f500610b050f73178f179aac36bf5be8e3aeec28819b7ef2c68ff327904899a
     download "$mactr/img/dashboard.gif" reference/dashboard.gif \

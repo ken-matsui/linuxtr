@@ -53,7 +53,7 @@ impl Calibration {
     /// Extra advance and horizontal shift of a character, in 1/1000 em.
     pub fn spacing(&self, c: u8, style: Style) -> (f32, f32) {
         match c {
-            b'0'..=b':' if style.size == CLOCK => CLOCK_DIGITS[(c - b'0') as usize],
+            b'0'..=b':' if style.size >= CLOCK => CLOCK_DIGITS[(c - b'0') as usize],
             _ => (self.advance.get(c as usize).copied().unwrap_or(0.0), 0.0),
         }
     }
@@ -67,12 +67,25 @@ impl Calibration {
     }
 }
 
-/// The entry for `style`, or that of the nearest size at an adjusted weight.
+/// San Francisco's tracking at 10 to 24 points, in 1/1000 em, from Apple's
+/// Human Interface Guidelines.
+const TRACKING: [f32; 15] =
+    [12.0, 6.0, 0.0, -6.0, -11.0, -16.0, -20.0, -26.0, -25.0, -24.0, -23.0, -18.0, -12.0, -4.0, 3.0];
+
+fn tracking(size: u32) -> f32 {
+    TRACKING[size.clamp(10, 24) as usize - 10]
+}
+
+/// The entry for `style`, or a similar one adjusted to its size and weight.
 fn lookup(table: &HashMap<Style, Tuning>, style: Style) -> Option<Tuning> {
     let distance =
-        |s: &Style| (s.size.abs_diff(style.size) as f32 + (wght(s.weight) - wght(style.weight)).abs() / 50.0, s.size);
+        |s: &Style| (s.size.abs_diff(style.size) as f32 + (wght(s.weight) - wght(style.weight)).abs() / 60.0, s.size);
     let (found, t) = table.iter().min_by(|a, b| distance(a.0).partial_cmp(&distance(b.0)).unwrap())?;
-    Some(Tuning { wght: t.wght + wght(style.weight) - wght(found.weight), ..*t })
+    Some(Tuning {
+        wght: t.wght + wght(style.weight) - wght(found.weight),
+        tracking: t.tracking + tracking(style.size) - tracking(found.size),
+        ..*t
+    })
 }
 
 fn wght(weight: Weight) -> f32 {
@@ -103,40 +116,43 @@ use Weight::{Bold, Medium, Regular, Semibold};
 /// reference, in 8-bit levels over the bounding box of the text.
 #[rustfmt::skip]
 const STYLES: &[(Script, u32, Weight, [f32; 6])] = &[
-    (Latin, 24, Bold, [0.9801, 0.9833, 12.2, 653.7, 25.4, 0.31]), // rmse 14.7
-    (Latin, 50, Bold, [0.9892, 0.9982, -3.5, 766.1, 23.9, 0.05]), // rmse 22.4
-    (Latin, 46, Bold, [0.9892, 0.9851, -4.9, 777.0, 15.1, 0.14]), // rmse 25.0
-    (Latin, 42, Bold, [0.9822, 0.9949, 6.6, 740.2, 26.1, 0.20]), // rmse 22.8
-    (Latin, 66, Medium, [0.9800, 1.0306, -33.2, 516.4, 19.2, 0.25]), // rmse 18.9
-    (Latin, 26, Semibold, [0.9929, 0.9542, 1.7, 601.0, 19.8, 0.29]), // rmse 18.0
-    (Latin, 26, Medium, [0.9878, 0.9443, 18.4, 595.0, 31.0, 0.16]), // rmse 18.6
-    (Latin, 22, Semibold, [0.9956, 0.9658, 8.3, 632.8, 18.3, 0.28]), // rmse 26.1
-    (Latin, 22, Medium, [1.0045, 0.9621, -30.0, 589.7, 20.7, 0.08]), // rmse 5.0
-    (Latin, 21, Medium, [0.9959, 0.9934, -24.0, 701.8, 23.7, 0.07]), // rmse 19.4
-    (Latin, 18, Semibold, [0.9942, 0.9546, 0.7, 651.1, 25.1, 0.14]), // rmse 20.3
-    (Latin, 19, Regular, [1.0050, 0.9422, -9.1, 497.6, 17.7, 0.06]), // rmse 9.5
-    (Latin, 17, Medium, [0.9542, 1.0356, -43.1, 597.3, 14.7, 0.04]), // rmse 3.9
-    (Latin, 15, Medium, [0.9737, 1.0405, 6.7, 579.9, 15.5, 0.09]), // rmse 11.5
-    (Latin, 20, Medium, [0.9938, 0.9739, -14.6, 605.9, 14.6, 0.07]), // rmse 10.7
-    (Latin, 20, Regular, [0.9891, 0.9967, 7.5, 792.2, 21.7, 0.00]), // rmse 14.2
-    (Latin, 18, Regular, [0.9960, 0.9960, -18.4, 405.1, 19.4, 0.13]), // rmse 6.7
-    (Latin, 17, Regular, [0.9682, 1.0057, -7.8, 441.4, 20.7, 0.12]), // rmse 11.1
-    (Latin, 16, Regular, [1.0129, 0.9745, -3.2, 437.4, 20.6, 0.16]), // rmse 13.1
-    (Latin, 15, Regular, [0.9757, 1.0277, -14.7, 470.9, 19.0, 0.03]), // rmse 6.0
-    (Cjk, 16, Semibold, [0.9987, 0.9650, 15.3, 454.0, 14.0, 0.27]), // rmse 17.0
-    (Cjk, 16, Regular, [1.0055, 0.9456, 41.4, 395.6, 14.0, 0.22]), // rmse 18.0
-    (Cjk, 19, Regular, [0.9739, 0.9892, 29.5, 427.0, 14.0, 0.18]), // rmse 14.3
-    (Cjk, 18, Semibold, [0.9364, 1.0599, -19.1, 635.3, 14.0, 0.15]), // rmse 19.6
-    (Cjk, 21, Medium, [0.9602, 0.9852, 4.4, 479.2, 14.0, 0.36]), // rmse 19.2
-    (Cjk, 17, Regular, [0.9568, 0.9741, 47.3, 363.6, 14.0, 0.16]), // rmse 6.9
-    (Cjk, 20, Medium, [0.9386, 0.9599, 43.7, 472.9, 14.0, 0.28]), // rmse 12.8
-    (Cjk, 46, Bold, [0.9377, 1.0104, 46.9, 585.1, 14.0, 0.49]), // rmse 25.0
+    (Latin, 66, Medium, [0.9802, 1.0300, -33.5, 518.0, 19.1, 0.24]), // rmse 18.8
+    (Latin, 56, Medium, [0.9818, 1.0196, -27.4, 541.1, 20.9, 0.15]), // rmse 18.1
+    (Latin, 50, Bold, [0.9873, 1.0026, -4.0, 759.4, 21.9, 0.06]), // rmse 21.5
+    (Latin, 46, Bold, [0.9904, 0.9949, -10.5, 780.9, 18.5, 0.06]), // rmse 20.8
+    (Latin, 42, Bold, [0.9817, 0.9833, 19.1, 740.1, 28.6, 0.23]), // rmse 21.9
+    (Latin, 30, Bold, [0.9888, 1.0139, -13.0, 775.6, 15.9, 0.13]), // rmse 13.0
+    (Latin, 26, Medium, [0.9916, 0.9324, 10.2, 585.4, 24.8, 0.21]), // rmse 18.2
+    (Latin, 26, Semibold, [0.9918, 0.9630, 4.6, 583.7, 21.6, 0.33]), // rmse 18.7
+    (Latin, 24, Bold, [0.9736, 0.9830, 6.0, 651.3, 15.0, 0.37]), // rmse 21.2
+    (Latin, 22, Medium, [0.9974, 0.9860, -6.9, 565.5, 27.7, 0.15]), // rmse 13.3
+    (Latin, 22, Semibold, [1.0004, 0.9491, 13.0, 701.4, 24.1, 0.18]), // rmse 28.2
+    (Latin, 21, Medium, [0.9965, 1.0118, -39.6, 699.9, 22.0, 0.07]), // rmse 20.6
+    (Latin, 20, Medium, [0.9900, 1.0021, -20.9, 536.3, 17.4, 0.17]), // rmse 12.7
+    (Latin, 20, Regular, [0.9823, 1.0077, -50.0, 535.7, 14.0, 0.12]), // rmse 15.8
+    (Latin, 19, Regular, [0.9961, 0.9994, -26.7, 476.7, 18.5, 0.09]), // rmse 16.2
+    (Latin, 18, Regular, [1.0047, 0.9694, -9.7, 501.3, 21.5, 0.02]), // rmse 9.0
+    (Latin, 18, Semibold, [0.9899, 0.9581, 3.5, 625.1, 26.8, 0.20]), // rmse 21.5
+    (Latin, 17, Medium, [0.9631, 1.0183, -28.8, 615.3, 16.3, 0.02]), // rmse 9.7
+    (Latin, 17, Regular, [0.9637, 1.0119, -25.4, 469.4, 14.2, 0.08]), // rmse 10.4
+    (Latin, 16, Regular, [1.0187, 0.9726, -9.2, 468.8, 20.5, 0.10]), // rmse 12.0
+    (Latin, 15, Medium, [0.9766, 1.0342, -8.0, 603.5, 14.6, 0.07]), // rmse 12.5
+    (Latin, 15, Regular, [0.9719, 0.9944, 2.2, 399.2, 18.6, 0.20]), // rmse 17.8
+    (Latin, 14, Regular, [0.9886, 1.0097, -22.8, 550.6, 18.1, 0.01]), // rmse 12.5
+    (Cjk, 46, Bold, [0.9385, 0.9836, 49.9, 585.5, 14.0, 0.50]), // rmse 22.0
+    (Cjk, 21, Medium, [0.9606, 0.9832, 5.9, 566.0, 14.0, 0.26]), // rmse 19.9
+    (Cjk, 20, Medium, [0.9345, 0.9596, 28.6, 418.7, 14.0, 0.39]), // rmse 17.2
+    (Cjk, 19, Regular, [0.9776, 0.9878, 27.7, 408.0, 14.0, 0.19]), // rmse 15.6
+    (Cjk, 18, Semibold, [0.9299, 1.0642, -15.6, 599.3, 14.0, 0.17]), // rmse 20.1
+    (Cjk, 17, Regular, [0.9564, 0.9792, 47.0, 353.7, 14.0, 0.16]), // rmse 6.5
+    (Cjk, 16, Regular, [1.0060, 0.9445, 41.4, 411.7, 14.0, 0.20]), // rmse 18.0
+    (Cjk, 16, Semibold, [0.9989, 0.9638, 15.5, 454.0, 14.0, 0.26]), // rmse 16.9
 ];
 
-/// The clock's font size. It takes its digit spacing from `CLOCK_DIGITS`.
-pub const CLOCK: u32 = 66;
+/// The font size from which text is a clock, spaced by `CLOCK_DIGITS`.
+pub const CLOCK: u32 = 56;
 
-/// Extra advance and horizontal shift of `0` to `9` and `:` in the clock, in
+/// Extra advance and horizontal shift of `0` to `9` and `:` in a clock, in
 /// 1/1000 em. They include San Francisco's kerning around the colons. Solved by
 /// least squares from the positions of the digits in the reference frame and in
 /// the six seconds of the reference animation.
@@ -157,10 +173,12 @@ const CLOCK_DIGITS: [(f32, f32); 11] = [
 /// Differences between the letter widths of San Francisco and Inter.
 #[rustfmt::skip]
 const ADVANCES: &[(char, f32)] = &[
-    ('-', 3.0), ('/', -3.0), ('4', -3.0), ('5', 12.0), ('6', -3.0), ('7', 6.0), ('8', 21.0), ('9', 6.0),
-    ('C', 6.0), ('D', 21.0), ('E', -15.0), ('G', 6.0), ('L', 15.0), ('O', 12.0), ('P', -3.0), ('U', 6.0),
-    ('b', 12.0), ('c', 6.0), ('h', -3.0), ('l', -6.0), ('n', 6.0), ('p', 6.0), ('s', 3.0), ('t', 12.0),
-    ('v', -18.0), ('w', -9.0),
+    ('-', 6.0), ('/', -3.0), ('0', 9.0), ('1', 39.0), ('2', 6.0), ('4', -3.0), ('5', 9.0), ('6', 9.0),
+    ('7', -3.0), ('8', 21.0), ('9', -3.0), ('A', -18.0), ('B', 6.0), ('C', 12.0), ('D', 21.0), ('E', -15.0),
+    ('F', -15.0), ('G', 18.0), ('L', 3.0), ('M', -9.0), ('N', 6.0), ('O', 6.0), ('R', 21.0), ('S', -27.0),
+    ('T', -12.0), ('U', 15.0), ('Y', -33.0), ('b', 9.0), ('c', 9.0), ('d', -9.0), ('e', -3.0), ('g', -3.0),
+    ('h', 3.0), ('i', -6.0), ('m', 6.0), ('n', -6.0), ('o', -9.0), ('p', 12.0), ('t', 24.0), ('u', -6.0),
+    ('v', -18.0), ('w', -15.0), ('z', 15.0),
 ];
 
 impl Default for Calibration {
