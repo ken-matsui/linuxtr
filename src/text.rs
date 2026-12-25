@@ -161,16 +161,16 @@ impl Text {
             let px = style.size as f32 * t.scale / font.units_per_em() as f32;
             let per_mille = style.size as f32 / 1000.0;
             for (info, pos) in buffer.glyph_infos().iter().zip(buffer.glyph_positions()) {
+                let (advance, shift) = match face {
+                    LATIN => self.calibration.spacing(text.as_bytes()[start + info.cluster as usize], style),
+                    _ => (0.0, 0.0),
+                };
                 line.glyphs.push(Glyph {
                     face,
                     id: info.glyph_id.into(),
-                    x: line.width + pos.x_offset as f32 * px * t.x_scale,
+                    x: line.width + pos.x_offset as f32 * px * t.x_scale + shift * per_mille,
                 });
-                line.width += pos.x_advance as f32 * px * t.x_scale + t.tracking * per_mille;
-                if face == LATIN {
-                    let c = text.as_bytes()[start + info.cluster as usize];
-                    line.width += self.calibration.advance.get(c as usize).unwrap_or(&0.0) * per_mille;
-                }
+                line.width += pos.x_advance as f32 * px * t.x_scale + (t.tracking + advance) * per_mille;
             }
         }
         line

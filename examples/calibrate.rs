@@ -153,6 +153,7 @@ fn fit_advances(reference: &Image, cal: &mut Calibration, groups: &[(Style, Vec<
         for c in 33..127u8 {
             let users: Vec<(Style, &Item)> = groups
                 .iter()
+                .filter(|(s, _)| s.size != tuning::CLOCK)
                 .flat_map(|(s, items)| items.iter().map(move |i| (*s, i)))
                 // The advance of a final character moves nothing
                 .filter(|(_, i)| i.text.is_ascii() && i.text.bytes().rev().skip(1).any(|b| b == c))
