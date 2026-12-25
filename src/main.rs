@@ -19,7 +19,7 @@ use std::time::{Duration, Instant};
 const USAGE: &str = "\
 usage: linuxtr run                 drive the panel until stopped
        linuxtr probe               identify the panel
-       linuxtr test-pattern        show the panel's borders and corners
+       linuxtr test-pattern        show borders, corners and fine lines
        linuxtr telemetry           print one reading of all metrics
        linuxtr snapshot FILE       write a frame to FILE: .png as rendered,
                                    .jpg as sent to the panel
@@ -230,8 +230,7 @@ fn probe() -> Result<()> {
     Ok(())
 }
 
-/// Hollow squares in the corners and rulers along the edges show whether the
-/// panel crops, scales or mirrors the picture.
+/// Shows whether the panel crops, scales, mirrors or turns the picture.
 fn test_pattern() -> Result<()> {
     use linuxtr::canvas::rect;
     use linuxtr::color::Color;
@@ -253,13 +252,21 @@ fn test_pattern() -> Result<()> {
     ] {
         canvas.round_rect(rect(x, y, 60.0, 60.0), 0.0, c);
     }
-    // Steps of 2 pixels from the bottom edge: count the bars that are visible
-    for i in 0..15 {
-        let y = h - 2.0 * (i as f32 + 1.0);
-        canvas.round_rect(rect(200.0 + 40.0 * i as f32, y, 36.0, 1.0), 0.0, white);
+    // Rows and columns of single pixels: an even gray, unless the panel scales
+    for i in 0..100 {
+        let offset = 140.0 + 2.0 * i as f32;
+        canvas.round_rect(rect(400.0, offset, 200.0, 1.0), 0.0, white);
+        canvas.round_rect(rect(1180.0 + offset, 140.0, 1.0, 200.0), 0.0, white);
     }
     canvas.ellipse(rect(w / 2.0 - 150.0, h / 2.0 - 150.0, 300.0, 300.0), color(120.0, 120.0, 120.0));
-    connect()?.send(Output::new(1, config.upside_down).encode(&canvas))
+    let mut output = Output::new(1, config.upside_down);
+    let mut panel = connect()?;
+    let stop = termination()?;
+    println!("The pattern stays until you press Ctrl+C.");
+    while stop.recv_timeout(KEEP_ALIVE).is_err() {
+        panel.send(output.encode(&canvas))?;
+    }
+    Ok(())
 }
 
 fn telemetry() -> Result<()> {
