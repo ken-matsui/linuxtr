@@ -12,21 +12,14 @@ CPUWeight=200
 MemoryMax=256M
 TasksMax=16
 
-# Reads metrics and transcripts, writes to one USB device, and nothing else
-NoNewPrivileges=yes
-ProtectSystem=strict
-ProtectHome=read-only
-PrivateTmp=yes
-# The credentials of the agents are out of reach, not just unused
-InaccessiblePaths=-%h/.claude/.credentials.json -%h/.codex/auth.json -%h/.ssh -%h/.gnupg
-# No network: only netlink for USB hotplug, and local sockets for the journal
+# No network, only netlink for USB hotplug and local sockets for the journal
 RestrictAddressFamilies=AF_NETLINK AF_UNIX
-IPAddressDeny=any
-SystemCallArchitectures=native
-LockPersonality=yes
-MemoryDenyWriteExecute=yes
-RestrictNamespaces=yes
-RestrictRealtime=yes
+# It never writes to a file
+LimitFSIZE=0
+NoNewPrivileges=yes
+SystemCallFilter=@system-service
+# ProtectHome= and the like need mount namespaces, which Ubuntu denies to user
+# services. systemd would ignore them without a word, so they are not listed.
 
 [Install]
 WantedBy=default.target
