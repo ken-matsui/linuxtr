@@ -1,5 +1,6 @@
 //! MacTR's dashboard for the Thermalright Trofeo Vision 9.16, without a Mac.
 
+pub mod agents;
 pub mod canvas;
 pub mod color;
 pub mod render;
