@@ -35,6 +35,15 @@ memory, the place of the network chart, the swap chart, right-aligned values and
 functions, but no image confirms them. `CHANGED` in `tests/visual.rs` lists the
 areas.
 
+## On the panel
+
+Checked by eye on 2026-12-25 with `linuxtr test-pattern`, on a panel that reports
+model 65, revision 5: the top and bottom rows are visible, so the panel shows all
+480 rows, not 462 as some projects assume for this model. The rightmost column is
+not visible, although it is in the frame. MacTR draws nothing but background
+within 14 pixels of the edges. The dashboard looked the same as on the Mac that
+showed it before.
+
 ## Known differences
 
 Both layouts:
