@@ -36,7 +36,7 @@ pub const fn rect(x: f32, y: f32, w: f32, h: f32) -> Rect {
 /// `v / 255`, rounded, for `v` up to 65535.
 #[inline]
 fn div255(v: u32) -> u32 {
-    (v + 128 + (v + 128 >> 8)) >> 8
+    (v + 128 + ((v + 128) >> 8)) >> 8
 }
 
 /// Porter-Duff "over" on 8-bit premultiplied values, rounding where CoreGraphics does.
@@ -59,7 +59,7 @@ impl Canvas {
         for (y, row) in self.data.chunks_exact_mut(self.width * 4).enumerate() {
             let t = (y as f64 + 0.5) / h;
             let px: [f64; 3] = std::array::from_fn(|i| top[i] + (bottom[i] - top[i]) * t);
-            for (x, p) in row.chunks_exact_mut(4).enumerate() {
+            for (x, p) in row.as_chunks_mut::<4>().0.iter_mut().enumerate() {
                 let threshold = (BAYER[y % 4][x % 4] as f64 + 0.5) / 16.0;
                 for i in 0..3 {
                     p[i] = (px[i] + threshold) as u8;
@@ -82,7 +82,7 @@ impl Canvas {
             let cov = &mask[m + (x0 - at.left) as usize..m + (x1 - at.left) as usize];
             let d = (y * w) as usize * 4;
             let row = &mut self.data[d + x0 as usize * 4..d + x1 as usize * 4];
-            for (p, &c) in row.chunks_exact_mut(4).zip(cov) {
+            for (p, &c) in row.as_chunks_mut::<4>().0.iter_mut().zip(cov) {
                 if c == 0 {
                     continue;
                 }

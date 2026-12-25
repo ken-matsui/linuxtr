@@ -165,7 +165,13 @@ impl Renderer {
         let (bar_x, bar_w) = (x + 194, pw - 218);
         let cores = cpu.per_core.len();
         let bottom = py + ph - 96;
-        let size = if cores > 16 { 12 } else if cores > 10 { 14 } else { 16 };
+        let size = if cores > 16 {
+            12
+        } else if cores > 10 {
+            14
+        } else {
+            16
+        };
         let bar_h = if cores > 16 { 8 } else { 10 };
         let spacing = 36.min((bottom - py - 18) / (cores as i32).max(1));
         let start = py + 18 + spacing / 2;
@@ -195,7 +201,13 @@ impl Renderer {
         let right = x + pw - 18;
         let temp_y = py + ph - 78;
         if let Some(t) = sys.cpu_temperature {
-            let color = if t > 65.0 { self.c.red } else if t > 50.0 { self.c.orange } else { self.c.green };
+            let color = if t > 65.0 {
+                self.c.red
+            } else if t > 50.0 {
+                self.c.orange
+            } else {
+                self.c.green
+            };
             self.write("Temp", x + 18, temp_y + 8, font(26, Medium), self.c.text_l);
             self.write_right(&format!("{t:.0}°C"), right, temp_y, font(42, Bold), color);
         }
@@ -277,7 +289,9 @@ impl Renderer {
         self.write(&now.local.strftime("%A").to_string(), ix, py + ph - 170, regular(16), self.c.text_s);
         let (h, m) = (sys.uptime_seconds / 3600, sys.uptime_seconds % 3600 / 60);
         let uptime = if h >= 24 { format!("{}d {}h", h / 24, h % 24) } else { format!("{h}h {m}m") };
-        for (label, value, y) in [("Uptime", uptime, py + ph - 142), ("Procs", sys.processes.to_string(), py + ph - 120)] {
+        for (label, value, y) in
+            [("Uptime", uptime, py + ph - 142), ("Procs", sys.processes.to_string(), py + ph - 120)]
+        {
             self.write(label, ix, y, regular(15), self.c.text_l);
             self.write_right(&value, x + pw - 16, y, font(15, Medium), self.c.text_s);
         }
@@ -500,7 +514,13 @@ impl Renderer {
         // long paragraph leaves room for a table below it
         let mut reserve = vec![0; raw.len() + 1];
         for j in (0..raw.len()).rev() {
-            let cost = if raw[j].is_empty() { 0 } else if is_table_line(raw[j]) { 1 } else { 2 };
+            let cost = if raw[j].is_empty() {
+                0
+            } else if is_table_line(raw[j]) {
+                1
+            } else {
+                2
+            };
             reserve[j] = reserve[j + 1] + cost;
         }
 
@@ -535,7 +555,16 @@ impl Renderer {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn lay_out_table(&mut self, lines: &[&str], x: i32, y: i32, w: i32, bottom: i32, accent: Color, out: &mut Vec<Piece>) -> i32 {
+    fn lay_out_table(
+        &mut self,
+        lines: &[&str],
+        x: i32,
+        y: i32,
+        w: i32,
+        bottom: i32,
+        accent: Color,
+        out: &mut Vec<Piece>,
+    ) -> i32 {
         let mut rows: Vec<Vec<String>> = Vec::new();
         for line in lines {
             let mut cells: Vec<String> = line.split('|').map(|c| strip_markdown(c.trim())).collect();

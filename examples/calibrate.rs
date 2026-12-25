@@ -5,10 +5,10 @@
 //!
 //!     cargo run --release --example calibrate
 
-use mactr_linux::canvas::{Canvas, Image};
-use mactr_linux::color::{Color, Palette};
-use mactr_linux::text::{Style, Text, Weight::*, decode_png, font, regular};
-use mactr_linux::tuning::{self, Calibration, Tuning};
+use linuxtr::canvas::{Canvas, Image};
+use linuxtr::color::{Color, Palette};
+use linuxtr::text::{Style, Text, Weight::*, decode_png, font, regular};
+use linuxtr::tuning::{self, Calibration, Tuning};
 use std::path::Path;
 
 #[derive(Clone, Copy)]
@@ -37,7 +37,16 @@ fn main() {
     let i = |text, at, y, color| Item { text, at, y, color };
 
     let latin: Vec<(Style, Vec<Item>)> = vec![
-        (font(24, Bold), vec![i("CPU", Left(34), 28, c.blue), i("AI AGENTS", Left(414), 28, c.purple), i("MEMORY", Left(1554), 28, c.green), i("CLAUDE", Left(416), 64, c.claude), i("CODEX", Left(977), 64, c.cyan)]),
+        (
+            font(24, Bold),
+            vec![
+                i("CPU", Left(34), 28, c.blue),
+                i("AI AGENTS", Left(414), 28, c.purple),
+                i("MEMORY", Left(1554), 28, c.green),
+                i("CLAUDE", Left(416), 64, c.claude),
+                i("CODEX", Left(977), 64, c.cyan),
+            ],
+        ),
         (font(50, Bold), vec![i("58", Center(114), 124, c.text_w), i("44", Center(1634), 124, c.text_w)]),
         (font(46, Bold), vec![i("4881万", Left(416), 364, c.text_w), i("6048万", Left(977), 364, c.text_w)]),
         (font(42, Bold), vec![i("52°C", Right(366), 388, c.orange)]),
@@ -48,24 +57,90 @@ fn main() {
         (font(22, Medium), vec![i("Load", Left(32), 432, c.text_l)]),
         (font(21, Medium), vec![i("剩余额度 43%", Left(977), 418, c.orange)]),
         (font(18, Semibold), vec![i("步骤 3/4", Right(941), 108, c.claude), i("步骤 4/6", Right(1502), 108, c.cyan)]),
-        (regular(19), vec![i("AI Agents", Near(477), 162, c.text_s), i("main", Near(1265), 162, c.text_s), i("今日 Token", Left(416), 340, c.text_l), i("今日 Token", Left(977), 340, c.text_l)]),
+        (
+            regular(19),
+            vec![
+                i("AI Agents", Near(477), 162, c.text_s),
+                i("main", Near(1265), 162, c.text_s),
+                i("今日 Token", Left(416), 340, c.text_l),
+                i("今日 Token", Left(977), 340, c.text_l),
+            ],
+        ),
         (font(17, Medium), vec![i("now", Right(941), 70, c.green), i("now", Right(1502), 70, c.green)]),
         (font(15, Medium), vec![i("1d 3h", Right(1888), 324, c.text_s), i("612", Right(1888), 346, c.text_s)]),
-        (font(20, Medium), vec![i("In", Left(843), 346, c.text_l), i("Out", Left(826), 376, c.text_l), i("Out", Left(1386), 376, c.text_l), i("4830万", Right(941), 346, c.text_s), i("51.20万", Right(941), 376, c.text_s), i("6010万", Right(1502), 346, c.text_s), i("37.50万", Right(1502), 376, c.text_s)]),
+        (
+            font(20, Medium),
+            vec![
+                i("In", Left(843), 346, c.text_l),
+                i("Out", Left(826), 376, c.text_l),
+                i("Out", Left(1386), 376, c.text_l),
+                i("4830万", Right(941), 346, c.text_s),
+                i("51.20万", Right(941), 376, c.text_s),
+                i("6010万", Right(1502), 346, c.text_s),
+                i("37.50万", Right(1502), 376, c.text_s),
+            ],
+        ),
         (regular(20), vec![i("%", Center(114), 176, c.text_s), i("%", Center(1634), 176, c.text_s)]),
         (regular(18), vec![i("Breakdown", Left(1728), 62, c.text_l), i("32 GB", Left(1829), 30, c.text_d)]),
-        (regular(17), vec![i("Active", Left(1728), 90, c.text_l), i("Wired", Left(1728), 138, c.text_l), i("Compressed", Left(1728), 186, c.text_l), i("Available", Left(1728), 234, c.text_l), i("9.0G", Right(1880), 90, c.text_s), i("18.0G", Right(1880), 234, c.text_s)]),
-        (regular(16), vec![i("Thursday", Left(1724), 296, c.text_s), i("api-gateway", Left(977), 214, c.text_s), i("auth-service", Left(977), 238, c.text_s), i("a4872c56", Left(1154), 214, c.text_s), i("Collector", Left(416), 214, c.text_s), i("77%", Left(314), 48, c.text_s), i("36%", Left(314), 213, c.text_s), i("E2", Left(208), 81, c.cyan), i("P4", Left(208), 213, c.text_d)]),
+        (
+            regular(17),
+            vec![
+                i("Active", Left(1728), 90, c.text_l),
+                i("Wired", Left(1728), 138, c.text_l),
+                i("Compressed", Left(1728), 186, c.text_l),
+                i("Available", Left(1728), 234, c.text_l),
+                i("9.0G", Right(1880), 90, c.text_s),
+                i("18.0G", Right(1880), 234, c.text_s),
+            ],
+        ),
+        (
+            regular(16),
+            vec![
+                i("Thursday", Left(1724), 296, c.text_s),
+                i("api-gateway", Left(977), 214, c.text_s),
+                i("auth-service", Left(977), 238, c.text_s),
+                i("a4872c56", Left(1154), 214, c.text_s),
+                i("Collector", Left(416), 214, c.text_s),
+                i("77%", Left(314), 48, c.text_s),
+                i("36%", Left(314), 213, c.text_s),
+                i("E2", Left(208), 81, c.cyan),
+                i("P4", Left(208), 213, c.text_d),
+            ],
+        ),
         (regular(15), vec![i("Uptime", Left(1724), 324, c.text_l), i("Procs", Left(1724), 346, c.text_l)]),
     ];
     let cjk: Vec<(Style, Vec<Item>)> = vec![
-        (font(16, Semibold), vec![i("文件", Left(416), 190, c.claude), i("改动", Left(682), 190, c.claude), i("服务", Left(977), 190, c.cyan), i("提交", Left(1154), 190, c.cyan)]),
+        (
+            font(16, Semibold),
+            vec![
+                i("文件", Left(416), 190, c.claude),
+                i("改动", Left(682), 190, c.claude),
+                i("服务", Left(977), 190, c.cyan),
+                i("提交", Left(1154), 190, c.cyan),
+            ],
+        ),
         (regular(16), vec![i("解析消息与待办", Left(682), 214, c.text_s), i("表格化排版", Left(682), 238, c.text_s)]),
-        (regular(19), vec![i("已完成 AI Agents 面板的三项优化，改动集中在两个文件：", Left(416), 162, c.text_s), i("已完成部署，四个服务全部推送到 main：", Left(977), 162, c.text_s), i("今日 Token", Left(416), 340, c.text_l), i("今日 Token", Left(977), 340, c.text_l)]),
+        (
+            regular(19),
+            vec![
+                i("已完成 AI Agents 面板的三项优化，改动集中在两个文件：", Left(416), 162, c.text_s),
+                i("已完成部署，四个服务全部推送到 main：", Left(977), 162, c.text_s),
+                i("今日 Token", Left(416), 340, c.text_l),
+                i("今日 Token", Left(977), 340, c.text_l),
+            ],
+        ),
         (font(18, Semibold), vec![i("步骤 3/4", Right(941), 108, c.claude), i("步骤 4/6", Right(1502), 108, c.cyan)]),
         (font(21, Medium), vec![i("剩余额度 43%", Left(977), 418, c.orange)]),
         (regular(17), vec![i("5天后重置", Right(1502), 421, c.text_d)]),
-        (font(20, Medium), vec![i("4830万", Right(941), 346, c.text_s), i("51.20万", Right(941), 376, c.text_s), i("6010万", Right(1502), 346, c.text_s), i("37.50万", Right(1502), 376, c.text_s)]),
+        (
+            font(20, Medium),
+            vec![
+                i("4830万", Right(941), 346, c.text_s),
+                i("51.20万", Right(941), 376, c.text_s),
+                i("6010万", Right(1502), 346, c.text_s),
+                i("37.50万", Right(1502), 376, c.text_s),
+            ],
+        ),
         (font(46, Bold), vec![i("4881万", Left(416), 364, c.text_w), i("6048万", Left(977), 364, c.text_w)]),
     ];
     let mut cal = Calibration::empty();
@@ -80,7 +155,9 @@ fn main() {
                 .iter()
                 .map(|g| (g, false))
                 .chain(cjk.iter().map(|g| (g, true)))
-                .map(|((style, items), is_cjk)| s.spawn(move || (*style, is_cjk, fit(reference, cal, *style, items, is_cjk, penalty))))
+                .map(|((style, items), is_cjk)| {
+                    s.spawn(move || (*style, is_cjk, fit(reference, cal, *style, items, is_cjk, penalty)))
+                })
                 .collect();
             jobs.into_iter().map(|j| j.join().unwrap()).collect::<Vec<_>>()
         });
@@ -89,7 +166,15 @@ fn main() {
             if round == 4 {
                 println!(
                     "    ({}, {}, {:?}, [{:.4}, {:.4}, {:.1}, {:.1}, {:.1}, {:.2}]), // rmse {before:.1} -> {after:.1} {offsets:?}",
-                    if is_cjk { "Cjk" } else { "Latin" }, style.size, style.weight, t.scale, t.x_scale, t.tracking, t.wght, t.opsz, t.dilate,
+                    if is_cjk { "Cjk" } else { "Latin" },
+                    style.size,
+                    style.weight,
+                    t.scale,
+                    t.x_scale,
+                    t.tracking,
+                    t.wght,
+                    t.opsz,
+                    t.dilate,
                 );
             }
         }
@@ -98,7 +183,10 @@ fn main() {
         }
     }
     sheet(&reference, &cal, latin.iter().chain(&cjk));
-    let table: Vec<_> = (0..128u8).filter(|&c| cal.advance[c as usize] != 0.0).map(|c| format!("({:?}, {:.0})", c as char, cal.advance[c as usize])).collect();
+    let table: Vec<_> = (0..128u8)
+        .filter(|&c| cal.advance[c as usize] != 0.0)
+        .map(|c| format!("({:?}, {:.0})", c as char, cal.advance[c as usize]))
+        .collect();
     println!("{}", table.join(", "));
 }
 
@@ -114,12 +202,13 @@ fn sheet<'a>(reference: &Image, cal: &Calibration, groups: impl Iterator<Item = 
     for (style, it) in groups.flat_map(|(s, items)| items.iter().map(move |i| (*s, i))) {
         let (_, off) = item_error(reference, &mut canvas, &mut text, it, style, 1e6);
         let tw = text.width(it.text, style);
-        let x = off + match it.at {
-            Left(x) => x,
-            Right(r) => (r as f32 - tw) as i32,
-            Center(c) => (c as f32 - tw / 2.0) as i32,
-            Near(x) => x,
-        };
+        let x = off
+            + match it.at {
+                Left(x) => x,
+                Right(r) => (r as f32 - tw) as i32,
+                Center(c) => (c as f32 - tw / 2.0) as i32,
+                Near(x) => x,
+            };
         crop_error(reference, &mut canvas, &mut text, it, x, tw, style);
         let (cw, ch) = ((tw as usize + 6).min(560), line_height(it.text, style) as usize);
         if ox + cw * ZOOM + 8 > w {
@@ -166,15 +255,28 @@ fn fit_advances(reference: &Image, cal: &mut Calibration, groups: &[(Style, Vec<
                 text.calibration.advance[c as usize] = a;
                 text.clear_caches();
                 // A weak pull to zero, since some characters occur only once
-                users.iter().map(|(s, i)| item_error(reference, &mut canvas, &mut text, i, *s, penalty).0).sum::<f64>() + (a as f64 / 10.0).powi(2)
+                users.iter().map(|(s, i)| item_error(reference, &mut canvas, &mut text, i, *s, penalty).0).sum::<f64>()
+                    + (a as f64 / 10.0).powi(2)
             };
             let now = cal.advance[c as usize];
-            cal.advance[c as usize] = [now, now - step, now + step].into_iter().map(|a| (cost(a), a)).min_by(|a, b| a.0.total_cmp(&b.0)).unwrap().1;
+            cal.advance[c as usize] = [now, now - step, now + step]
+                .into_iter()
+                .map(|a| (cost(a), a))
+                .min_by(|a, b| a.0.total_cmp(&b.0))
+                .unwrap()
+                .1;
         }
     }
 }
 
-fn item_error(reference: &Image, canvas: &mut Canvas, text: &mut Text, it: &Item, style: Style, penalty: f64) -> (f64, i32) {
+fn item_error(
+    reference: &Image,
+    canvas: &mut Canvas,
+    text: &mut Text,
+    it: &Item,
+    style: Style,
+    penalty: f64,
+) -> (f64, i32) {
     let w = text.width(it.text, style);
     let (x, penalty) = match it.at {
         Left(x) => return (crop_error(reference, canvas, text, it, x, w, style), 0),
@@ -188,7 +290,14 @@ fn item_error(reference: &Image, canvas: &mut Canvas, text: &mut Text, it: &Item
         .unwrap()
 }
 
-fn fit(reference: &Image, cal: &Calibration, style: Style, items: &[Item], cjk: bool, penalty: f64) -> (Tuning, f64, f64, Vec<i32>) {
+fn fit(
+    reference: &Image,
+    cal: &Calibration,
+    style: Style,
+    items: &[Item],
+    cjk: bool,
+    penalty: f64,
+) -> (Tuning, f64, f64, Vec<i32>) {
     let mut text = Text::new(Path::new("assets")).unwrap();
     text.calibration = cal.clone();
     let mut canvas = Canvas::new(560, 90);
@@ -197,7 +306,8 @@ fn fit(reference: &Image, cal: &Calibration, style: Style, items: &[Item], cjk: 
         let table = if cjk { &mut text.calibration.cjk } else { &mut text.calibration.latin };
         table.insert(style, t);
         text.clear_caches();
-        let e: Vec<_> = items.iter().map(|it| item_error(reference, &mut canvas, &mut text, it, style, penalty)).collect();
+        let e: Vec<_> =
+            items.iter().map(|it| item_error(reference, &mut canvas, &mut text, it, style, penalty)).collect();
         (e.iter().map(|e| e.0).sum::<f64>() / e.len() as f64, e.iter().map(|e| e.1).collect())
     };
     let before = error(start).0;
@@ -257,7 +367,7 @@ fn crop_error(reference: &Image, canvas: &mut Canvas, text: &mut Text, it: &Item
     let (ox, oy) = (x - 3, it.y);
     let px = |cx: i32, cy: i32| &reference.data[((oy + cy) as usize * reference.width + (ox + cx) as usize) * 4..][..3];
     let bg: [u8; 3] = px(0, ch / 2).try_into().unwrap();
-    canvas.data.chunks_exact_mut(4).for_each(|p| p[..3].copy_from_slice(&bg));
+    canvas.data.as_chunks_mut::<4>().0.iter_mut().for_each(|p| p[..3].copy_from_slice(&bg));
     text.draw(canvas, it.text, 3, 0, style, it.color);
     let mut sum = 0.0;
     for cy in 2..ch {

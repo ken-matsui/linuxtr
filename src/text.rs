@@ -81,10 +81,7 @@ const CACHE_LIMIT: usize = 4096;
 
 impl Text {
     pub fn new(assets: &Path) -> std::io::Result<Self> {
-        let mut faces = vec![
-            load(&assets.join("InterVariable.ttf"))?,
-            load(&assets.join("NotoSansCJKsc-VF.otf"))?,
-        ];
+        let mut faces = vec![load(&assets.join("InterVariable.ttf"))?, load(&assets.join("NotoSansCJKsc-VF.otf"))?];
         // Optional system fonts for emoji and symbols that agents like to print
         let system = Path::new("/usr/share/fonts/truetype/noto");
         for name in ["NotoColorEmoji", "NotoSansSymbols-Regular", "NotoSansSymbols2-Regular", "NotoSansMath-Regular"] {
@@ -119,18 +116,13 @@ impl Text {
         self.instances
             .entry((face, style))
             .or_insert_with(|| {
-                base.instance_builder()
-                    .variations([(Tag::new(b"wght"), t.wght), (Tag::new(b"opsz"), t.opsz)])
-                    .build()
+                base.instance_builder().variations([(Tag::new(b"wght"), t.wght), (Tag::new(b"opsz"), t.opsz)]).build()
             })
             .clone()
     }
 
     fn face_for(&self, c: char) -> usize {
-        self.faces
-            .iter()
-            .position(|f| f.base.charmap().map_unicode(c).is_some())
-            .unwrap_or(LATIN)
+        self.faces.iter().position(|f| f.base.charmap().map_unicode(c).is_some()).unwrap_or(LATIN)
     }
 
     /// Lay out one line, without caching the result.
@@ -234,7 +226,15 @@ impl Text {
     }
 
     /// Draw so that the text ends at `right`. Returns the text width.
-    pub fn draw_right(&mut self, canvas: &mut Canvas, text: &str, right: i32, y: i32, style: Style, color: Color) -> f32 {
+    pub fn draw_right(
+        &mut self,
+        canvas: &mut Canvas,
+        text: &str,
+        right: i32,
+        y: i32,
+        style: Style,
+        color: Color,
+    ) -> f32 {
         let w = self.width(text, style);
         self.draw(canvas, text, (right as f32 - w) as i32, y, style, color);
         w
@@ -298,7 +298,7 @@ pub fn decode_png(bytes: &[u8]) -> Result<Image, png::DecodingError> {
     let info = reader.next_frame(&mut data)?;
     data.truncate(info.buffer_size());
     if info.color_type == png::ColorType::GrayscaleAlpha {
-        data = data.chunks_exact(2).flat_map(|p| [p[0], p[0], p[0], p[1]]).collect();
+        data = data.as_chunks::<2>().0.iter().flat_map(|p| [p[0], p[0], p[0], p[1]]).collect();
     }
     Ok(Image { width: info.width as usize, height: info.height as usize, data })
 }

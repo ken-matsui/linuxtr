@@ -19,11 +19,8 @@ impl Color {
 }
 
 /// Linear Generic RGB to linear sRGB, from the colorants of the two ICC profiles.
-const GENERIC_TO_SRGB: [[f64; 3]; 3] = [
-    [1.0252, -0.0263, 0.0012],
-    [0.0194, 0.9479, 0.0327],
-    [-0.0018, -0.0015, 1.0030],
-];
+const GENERIC_TO_SRGB: [[f64; 3]; 3] =
+    [[1.0252, -0.0263, 0.0012], [0.0194, 0.9479, 0.0327], [-0.0018, -0.0015, 1.0030]];
 
 pub fn srgb_encode(v: f64) -> f64 {
     if v <= 0.0031308 { v * 12.92 } else { 1.055 * v.powf(1.0 / 2.4) - 0.055 }

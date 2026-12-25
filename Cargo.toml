@@ -1,13 +1,12 @@
 [package]
-name = "mactr-linux"
+name = "linuxtr"
 version = "0.1.0"
 edition = "2024"
 
 [dependencies]
 harfrust = "0.16.2"
-jiff = "1.1.1"
+jiff = { version = "1.1.1", features = ["serde"] }
 jpeg-encoder = { version = "0.7.1", features = ["simd"] }
-libc = "0.2.192"
 memchr = "2.8.4"
 memmap2 = "0.9.12"
 nusb = "0.2.10"
@@ -19,3 +18,9 @@ skrifa = "0.50.0"
 toml = "1.2.3"
 unicode-segmentation = "1.14.0"
 zeno = "0.3.3"
+
+[dev-dependencies]
+gif = "0.14"
+
+[profile.release]
+debug = "line-tables-only"

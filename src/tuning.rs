@@ -59,13 +59,18 @@ impl Calibration {
     }
 
     pub fn cjk(&self, style: Style) -> Tuning {
-        lookup(&self.cjk, style).unwrap_or(Tuning { wght: wght(style.weight).min(600.0), dilate: 0.15, ..Tuning::PLAIN })
+        lookup(&self.cjk, style).unwrap_or(Tuning {
+            wght: wght(style.weight).min(600.0),
+            dilate: 0.15,
+            ..Tuning::PLAIN
+        })
     }
 }
 
 /// The entry for `style`, or that of the nearest size at an adjusted weight.
 fn lookup(table: &HashMap<Style, Tuning>, style: Style) -> Option<Tuning> {
-    let distance = |s: &Style| (s.size.abs_diff(style.size) as f32 + (wght(s.weight) - wght(style.weight)).abs() / 50.0, s.size);
+    let distance =
+        |s: &Style| (s.size.abs_diff(style.size) as f32 + (wght(s.weight) - wght(style.weight)).abs() / 50.0, s.size);
     let (found, t) = table.iter().min_by(|a, b| distance(a.0).partial_cmp(&distance(b.0)).unwrap())?;
     Some(Tuning { wght: t.wght + wght(style.weight) - wght(found.weight), ..*t })
 }
