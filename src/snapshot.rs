@@ -1,6 +1,8 @@
 //! The values the dashboard shows, independent of where they come from.
 
-use std::collections::VecDeque;
+use jiff::civil::Date;
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, VecDeque};
 
 #[derive(Clone, Default, Debug)]
 pub struct Cpu {
@@ -132,6 +134,51 @@ impl History {
     }
 }
 
+/// What Claude Code and Codex have used.
+#[derive(Clone, Default, Debug, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Usage {
+    pub claude: Account,
+    pub codex: Account,
+}
+
+#[derive(Clone, Default, Debug, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Account {
+    /// When the limits were read, in epoch seconds; 0 if never.
+    pub read_at: i64,
+    pub plan: Option<String>,
+    pub limits: Vec<Limit>,
+    /// Codex: the balance, and how often the limits can be reset early.
+    pub credits: Option<String>,
+    pub saved_resets: Option<u32>,
+    pub days: BTreeMap<Date, Day>,
+}
+
+#[derive(Clone, Default, Debug, Serialize, Deserialize)]
+pub struct Limit {
+    pub name: String,
+    pub used_percent: f64,
+    /// Epoch seconds.
+    pub resets_at: Option<i64>,
+    /// Length in seconds.
+    pub window: Option<i64>,
+}
+
+#[derive(Clone, Default, Debug, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Day {
+    /// Input, output and cache.
+    pub tokens: u64,
+    /// The part that was read from the cache.
+    pub cached: u64,
+    /// Dollars at the prices of the API.
+    pub cost: f64,
+    /// Dollars that the cache saved.
+    pub saved: f64,
+    pub active_seconds: i64,
+}
+
 #[derive(Clone, Default, Debug)]
 pub struct Snapshot {
     pub cpu: Cpu,
@@ -141,4 +188,7 @@ pub struct Snapshot {
     pub network: Flow,
     pub system: System,
     pub history: History,
+    pub usage: Usage,
+    /// Claude Code sessions that work, and that wait for the user.
+    pub claude_sessions: [usize; 2],
 }

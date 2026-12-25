@@ -1,6 +1,11 @@
 # Copy to ~/.config/linuxtr/config.toml and restart the service.
 # The values below are the defaults.
 
+# The five panels, from left to right: "cpu", "gpu", "memory", "disk", "system",
+# "claude" and "codex". The last two show what Claude Code and Codex have used;
+# a timer reads that every 15 minutes.
+panels = ["cpu", "gpu", "memory", "disk", "system"]
+
 # 1 to 10, as in MacTR's settings
 brightness = 5
 

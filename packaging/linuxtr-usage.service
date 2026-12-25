@@ -1,0 +1,15 @@
+[Unit]
+Description=Read what Claude Code and Codex have used, for the dashboard
+Documentation=https://github.com/ken-matsui/linuxtr
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/linuxtr usage
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+TimeoutStartSec=5min
+# There is no hurry, but it must also finish while builds use all the CPU
+CPUWeight=20
+# The command line tools need about 200 MB; the rest is for reading logs
+MemoryHigh=384M
+MemoryMax=768M
+NoNewPrivileges=yes

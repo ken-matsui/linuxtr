@@ -1,12 +1,13 @@
 //! Fixed values for reproducible frames.
 
 use crate::snapshot::*;
+use jiff::{ToSpan, ZonedDateTime};
 
 const GB: u64 = 1 << 30;
 
 /// The simulated values of the original MacTR. It picks the core loads and the
 /// charts at random; these are the ones in its reference image.
-pub fn monitor() -> Snapshot {
+pub fn monitor(now: &ZonedDateTime) -> Snapshot {
     let flows = |input: &[f64], output: &[f64]| {
         input.iter().zip(output).map(|(&input, &output)| Flow { input, output }).collect()
     };
@@ -59,12 +60,55 @@ pub fn monitor() -> Snapshot {
             swap: flows(written, read),
             disk: flows(read, written),
         },
+        usage: usage(now),
+        claude_sessions: [2, 1],
+    }
+}
+
+fn usage(now: &ZonedDateTime) -> Usage {
+    let read_at = now.timestamp().as_second() - 60;
+    let limit = |name: &str, used_percent, hours_left: i64, hours: i64| Limit {
+        name: name.into(),
+        used_percent,
+        resets_at: Some(read_at + hours_left * 3600),
+        window: Some(hours * 3600),
+    };
+    let days = |chart: usize, scale: f64| {
+        let day = |(i, height): (usize, &f64)| {
+            let tokens = height * scale;
+            let day = Day {
+                tokens: tokens as u64,
+                cached: (tokens * 0.94) as u64,
+                cost: tokens * 0.7e-6,
+                saved: tokens * 3.2e-6,
+                active_seconds: (height * 1500.0) as i64,
+            };
+            (now.date() - (i as i64).days(), day)
+        };
+        CHARTS[chart].iter().take(30).enumerate().map(day).collect()
+    };
+    Usage {
+        claude: Account {
+            read_at,
+            plan: Some("Max".into()),
+            limits: vec![limit("Session", 38.0, 2, 5), limit("Weekly", 64.0, 111, 168), limit("Fable", 12.0, 111, 168)],
+            days: days(0, 5e6),
+            ..Account::default()
+        },
+        codex: Account {
+            read_at,
+            plan: Some("Pro".into()),
+            limits: vec![limit("Weekly", 71.0, 90, 168)],
+            credits: Some("0".into()),
+            saved_resets: Some(1),
+            days: days(2, 8e6),
+        },
     }
 }
 
 /// `monitor` with a second drive, like MacTR's `--external`.
-pub fn monitor_with_external_disk() -> Snapshot {
-    let mut s = monitor();
+pub fn monitor_with_external_disk(now: &ZonedDateTime) -> Snapshot {
+    let mut s = monitor(now);
     let volume = Volume { name: "Extender".into(), mounted: true, total: 500_000_000_000, free: 390_000_000_000 };
     let flows = [Flow { input: 12.4e6, output: 7.1e6 }, Flow { input: 2.6e6, output: 0.9e6 }];
     s.disk.external = Some((volume, Some(flows)));

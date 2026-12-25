@@ -1,0 +1,9 @@
+[Unit]
+Description=Read what Claude Code and Codex have used every 15 minutes
+
+[Timer]
+OnActiveSec=0
+OnUnitInactiveSec=15min
+
+[Install]
+WantedBy=timers.target

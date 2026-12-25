@@ -12,4 +12,5 @@ pub mod storage;
 pub mod system;
 pub mod text;
 pub mod tuning;
+pub mod usage;
 pub mod usb;

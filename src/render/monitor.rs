@@ -4,30 +4,16 @@
 //! sizes and the truncation of fractions follow the original, so keep them as
 //! they are.
 
-use super::{Draw, PANEL_H, PANEL_W, PANEL_Y, panel_x};
+use super::{Draw, PANEL_H, PANEL_W, PANEL_Y};
 use crate::canvas::rect;
 use crate::color::Color;
-use crate::snapshot::{Battery, Cpu, Disk, Flow, Gpu, Memory, Snapshot, System, Volume};
+use crate::snapshot::{Battery, Cpu, Disk, Flow, Gpu, Memory, System, Volume};
 use crate::text::{Weight::*, font, regular};
 use jiff::ZonedDateTime;
 use std::collections::VecDeque;
 
 /// Seconds after which a saturated core counts as chronic load.
 const CHRONIC: f64 = 3600.0;
-
-pub fn background(d: &mut Draw) {
-    for (i, accent) in [d.c.blue, d.c.magenta, d.c.green, d.c.orange, d.c.cyan].into_iter().enumerate() {
-        d.panel(panel_x(i as i32), PANEL_W, accent);
-    }
-}
-
-pub fn render(d: &mut Draw, s: &Snapshot, now: &ZonedDateTime) {
-    d.cpu(&s.cpu, s.system.cpu_temperature);
-    d.gpu(&s.gpu, s.network, &s.history.network);
-    d.memory(&s.memory, &s.history.swap);
-    d.disk(&s.disk, &s.history.disk);
-    d.system(&s.system, s.cpu.load, now);
-}
 
 /// One half of a mirrored bar chart.
 struct Series<'a> {
@@ -38,18 +24,18 @@ struct Series<'a> {
 
 impl Draw {
     /// The part that the CPU, GPU, memory and disk panels have in common.
-    fn main_gauge(&mut self, x: i32, percent: f64, colors: (Color, Color)) {
+    pub fn main_gauge(&mut self, x: i32, percent: f64, unit: &str, colors: (Color, Color)) {
         let (cx, cy) = (x + 100, PANEL_Y + 138);
         self.gauge((cx, cy), 70.0, 13.0, percent, colors);
         self.write_centered(&format!("{percent:.0}"), cx, cy - 28, font(50, Bold), self.c.text_w);
-        self.write_centered("%", cx, cy + 24, regular(20), self.c.text_s);
+        self.write_centered(unit, cx, cy + 24, regular(20), self.c.text_s);
     }
 
-    fn cpu(&mut self, cpu: &Cpu, temperature: Option<f64>) {
-        let (x, pw, py, ph) = (panel_x(0), PANEL_W, PANEL_Y, PANEL_H);
+    pub fn cpu(&mut self, x: i32, cpu: &Cpu, temperature: Option<f64>) {
+        let (pw, py, ph) = (PANEL_W, PANEL_Y, PANEL_H);
         self.write("CPU", x + 20, py + 14, font(24, Bold), self.c.blue);
         // Length is the mean load. The color tells of saturated cores, which hardly move the mean
-        self.main_gauge(x, cpu.total, self.c.severity(severity(cpu)));
+        self.main_gauge(x, cpu.total, "%", self.c.severity(severity(cpu)));
 
         // Per-core bars: efficiency cores first, then performance cores
         let (bar_x, bar_w) = (x + 194, pw - 218);
@@ -97,13 +83,13 @@ impl Draw {
         self.write(&format!("Load  {l1:.1} / {l5:.1} / {l15:.1}"), x + 16, y + 38, regular(18), self.c.text_d);
     }
 
-    fn gpu(&mut self, gpu: &Gpu, network: Flow, history: &VecDeque<Flow>) {
-        let (x, pw, py) = (panel_x(1), PANEL_W, PANEL_Y);
+    pub fn gpu(&mut self, x: i32, gpu: &Gpu, network: Flow, history: &VecDeque<Flow>) {
+        let (pw, py) = (PANEL_W, PANEL_Y);
         self.write("GPU", x + 20, py + 14, font(24, Bold), self.c.magenta);
         if gpu.cores > 0 {
             self.write(&format!("{} cores", gpu.cores), x + pw - 95, py + 16, regular(18), self.c.text_d);
         }
-        self.main_gauge(x, gpu.device as f64, (self.c.magenta, self.c.magenta_d));
+        self.main_gauge(x, gpu.device as f64, "%", (self.c.magenta, self.c.magenta_d));
 
         let (rx, rw) = (x + 194, pw - 218);
         self.write("Utilization", rx, py + 48, regular(18), self.c.text_l);
@@ -139,13 +125,13 @@ impl Draw {
         self.mirror_chart(x + 16, pw - 32, history, [received, sent]);
     }
 
-    fn memory(&mut self, mem: &Memory, history: &VecDeque<Flow>) {
-        let (x, pw, py) = (panel_x(2), PANEL_W, PANEL_Y);
+    pub fn memory(&mut self, x: i32, mem: &Memory, history: &VecDeque<Flow>) {
+        let (pw, py) = (PANEL_W, PANEL_Y);
         let gb = |bytes: u64| bytes as f64 / (1u64 << 30) as f64;
         self.write("MEMORY", x + 20, py + 14, font(24, Bold), self.c.green);
         self.write(&format!("{:.0} GB", gb(mem.installed)), x + pw - 75, py + 16, regular(18), self.c.text_d);
         // Length is the used share, color is the memory pressure
-        self.main_gauge(x, mem.percent(), self.c.pressure(mem.pressure));
+        self.main_gauge(x, mem.percent(), "%", self.c.pressure(mem.pressure));
 
         let (rx, rw) = (x + 194, pw - 218);
         self.write("Breakdown", rx, py + 48, regular(18), self.c.text_l);
@@ -187,8 +173,8 @@ impl Draw {
         self.mirror_chart(sx, sw, history, [out, back]);
     }
 
-    fn disk(&mut self, disk: &Disk, history: &VecDeque<Flow>) {
-        let (x, pw, py) = (panel_x(3), PANEL_W, PANEL_Y);
+    pub fn disk(&mut self, x: i32, disk: &Disk, history: &VecDeque<Flow>) {
+        let (pw, py) = (PANEL_W, PANEL_Y);
         self.write("DISK", x + 20, py + 14, font(24, Bold), self.c.orange);
         let root = &disk.root;
         if let Some((external, _)) = &disk.external {
@@ -198,7 +184,7 @@ impl Draw {
         } else {
             let gb = |bytes: u64| bytes as f64 / 1e9;
             self.write(&format!("{:.0} GB", gb(root.total)), x + pw - 85, py + 16, regular(18), self.c.text_d);
-            self.main_gauge(x, root.percent(root.used()), self.c.percent(root.percent(root.used())));
+            self.main_gauge(x, root.percent(root.used()), "%", self.c.percent(root.percent(root.used())));
             let (rx, rw) = (x + 194, pw - 218);
             self.write("Storage", rx, py + 48, regular(18), self.c.text_l);
             for (label, bytes, color, ry) in
@@ -273,8 +259,8 @@ impl Draw {
         }
     }
 
-    fn system(&mut self, sys: &System, load: [f64; 3], now: &ZonedDateTime) {
-        let (x, pw, py, ph) = (panel_x(4), PANEL_W, PANEL_Y, PANEL_H);
+    pub fn system(&mut self, x: i32, sys: &System, load: [f64; 3], now: &ZonedDateTime) {
+        let (pw, py, ph) = (PANEL_W, PANEL_Y, PANEL_H);
         let (rx, right) = (x + 20, x + pw - 20);
         self.write("SYSTEM", rx, py + 14, font(24, Bold), self.c.cyan);
         let time = |format: &str| now.strftime(format).to_string();
@@ -357,7 +343,7 @@ impl Draw {
     }
 
     /// Text width in whole pixels.
-    fn width(&mut self, text: &str, style: crate::text::Style) -> i32 {
+    pub fn width(&mut self, text: &str, style: crate::text::Style) -> i32 {
         self.text.width(text, style).ceil() as i32
     }
 }

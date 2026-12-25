@@ -4,9 +4,23 @@ use jiff::civil::Time;
 use serde::Deserialize;
 use std::path::{Path, PathBuf};
 
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Panel {
+    Cpu,
+    Gpu,
+    Memory,
+    Disk,
+    System,
+    Claude,
+    Codex,
+}
+
 #[derive(Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Config {
+    /// From left to right.
+    pub panels: [Panel; 5],
     /// 1 to 10, as in MacTR's settings.
     pub brightness: u8,
     /// For a panel mounted the other way round.
@@ -28,7 +42,8 @@ pub struct Night {
 
 impl Default for Config {
     fn default() -> Self {
-        Self { brightness: 5, upside_down: false, interval: 1.0, external_disk: None, night: None }
+        let panels = [Panel::Cpu, Panel::Gpu, Panel::Memory, Panel::Disk, Panel::System];
+        Self { panels, brightness: 5, upside_down: false, interval: 1.0, external_disk: None, night: None }
     }
 }
 
@@ -58,6 +73,7 @@ mod tests {
     fn the_example_is_the_default() {
         let example: Config = toml::from_str(include_str!("../config.example.toml")).unwrap();
         let default = Config::default();
+        assert_eq!(example.panels, default.panels);
         assert_eq!((example.brightness, example.interval), (default.brightness, default.interval));
         assert!(example.night.is_none());
     }

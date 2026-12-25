@@ -1,9 +1,11 @@
 //! Draws the dashboard into a 1920 by 480 frame.
 
 mod monitor;
+mod usage;
 
 use crate::canvas::{Canvas, arc_path, rect};
 use crate::color::{Color, Palette, generic_to_srgb};
+use crate::config::Panel;
 use crate::snapshot::Snapshot;
 use crate::text::{Style, Text};
 use jiff::ZonedDateTime;
@@ -25,21 +27,45 @@ const fn panel_x(index: i32) -> i32 {
 
 pub struct Renderer {
     draw: Draw,
+    panels: [Panel; 5],
     /// Gradient and empty panels, which never change.
     background: Vec<u8>,
 }
 
 impl Renderer {
-    pub fn new(assets: &Path) -> std::io::Result<Self> {
+    pub fn new(assets: &Path, panels: [Panel; 5]) -> std::io::Result<Self> {
         let mut draw = Draw { canvas: Canvas::new(WIDTH, HEIGHT), c: Palette::new(), text: Text::new(assets)? };
         draw.canvas.gradient(generic_to_srgb([10.0, 12.0, 20.0]), generic_to_srgb([16.0, 18.0, 28.0]));
-        monitor::background(&mut draw);
-        Ok(Self { background: draw.canvas.data.clone(), draw })
+        for (i, panel) in panels.iter().enumerate() {
+            let accent = match panel {
+                Panel::Cpu => draw.c.blue,
+                Panel::Gpu => draw.c.magenta,
+                Panel::Memory => draw.c.green,
+                Panel::Disk => draw.c.orange,
+                Panel::System => draw.c.cyan,
+                Panel::Claude => draw.c.claude,
+                Panel::Codex => draw.c.purple,
+            };
+            draw.panel(panel_x(i as i32), PANEL_W, accent);
+        }
+        Ok(Self { background: draw.canvas.data.clone(), draw, panels })
     }
 
     pub fn render(&mut self, s: &Snapshot, now: &ZonedDateTime) -> &Canvas {
         self.draw.canvas.data.copy_from_slice(&self.background);
-        monitor::render(&mut self.draw, s, now);
+        let d = &mut self.draw;
+        for (i, panel) in self.panels.iter().enumerate() {
+            let x = panel_x(i as i32);
+            match panel {
+                Panel::Cpu => d.cpu(x, &s.cpu, s.system.cpu_temperature),
+                Panel::Gpu => d.gpu(x, &s.gpu, s.network, &s.history.network),
+                Panel::Memory => d.memory(x, &s.memory, &s.history.swap),
+                Panel::Disk => d.disk(x, &s.disk, &s.history.disk),
+                Panel::System => d.system(x, &s.system, s.cpu.load, now),
+                Panel::Claude => d.claude(x, &s.usage.claude, s.claude_sessions, now),
+                Panel::Codex => d.codex(x, &s.usage.codex, now),
+            }
+        }
         &self.draw.canvas
     }
 }

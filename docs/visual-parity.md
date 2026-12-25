@@ -10,6 +10,10 @@ Version 1.3.24 is the newest, and MacTR updates itself every day, so that is wha
 an installed MacTR shows. No Mac was available, so there are no frames of 1.3.24
 itself.
 
+The Claude Code and Codex panels are not part of this comparison, because MacTR has
+none. They use its colors, type and shapes. Without them, or in any other order,
+the original panels stay as they are.
+
 The image was drawn from demo data, some of it random. `src/demo.rs` holds the
 same data; the random part (core loads, chart bars, time) was read off the image.
 The tests in `tests/visual.rs` draw a frame from it and compare them.

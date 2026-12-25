@@ -1,6 +1,6 @@
 use jiff::ZonedDateTime;
 use linuxtr::canvas::Canvas;
-use linuxtr::config::Config;
+use linuxtr::config::{self, Config};
 use linuxtr::demo;
 use linuxtr::gpu::GpuCollector;
 use linuxtr::output::Output;
@@ -8,6 +8,7 @@ use linuxtr::render::{HEIGHT, Renderer, WIDTH};
 use linuxtr::snapshot::{History, Snapshot};
 use linuxtr::storage::StorageCollector;
 use linuxtr::system::SystemCollector;
+use linuxtr::usage;
 use linuxtr::usb::{self, Panel};
 use signal_hook::consts::{SIGINT, SIGTERM};
 use std::io::{Error, Result};
@@ -18,6 +19,7 @@ use std::time::{Duration, Instant};
 
 const USAGE: &str = "\
 usage: linuxtr run                 drive the panel until stopped
+       linuxtr usage               update what Claude Code and Codex have used
        linuxtr probe               identify the panel
        linuxtr test-pattern        show borders, corners and fine lines
        linuxtr telemetry           print one reading of all metrics
@@ -38,6 +40,7 @@ fn main() {
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     let result = match args[..] {
         ["run"] => run(),
+        ["usage"] => config().and_then(|config| usage::collect(&home(), &config)),
         ["probe"] => probe(),
         ["test-pattern"] => test_pattern(),
         ["telemetry"] => telemetry(),
@@ -68,13 +71,14 @@ fn config() -> Result<Config> {
     Config::load(&home().join(".config/linuxtr/config.toml"))
 }
 
-fn renderer() -> Result<Renderer> {
+fn renderer(config: &Config) -> Result<Renderer> {
     let assets = std::env::var_os("LINUXTR_ASSETS").map_or_else(|| home().join(".local/share/linuxtr"), PathBuf::from);
-    Renderer::new(&assets)
+    Renderer::new(&assets, config.panels)
 }
 
 /// Reads CPU and memory on every call, the slower metrics on every fourth.
 struct Collector {
+    panels: [config::Panel; 5],
     system: SystemCollector,
     gpu: GpuCollector,
     storage: StorageCollector,
@@ -84,6 +88,7 @@ struct Collector {
 impl Collector {
     fn new(config: &Config) -> Self {
         Self {
+            panels: config.panels,
             system: SystemCollector::new(),
             gpu: GpuCollector::new(),
             storage: StorageCollector::new(config.external_disk.clone()),
@@ -96,9 +101,17 @@ impl Collector {
         s.memory = self.system.memory();
         if self.ticks % 4 == 0 {
             s.system = self.system.system();
-            s.gpu = self.gpu.collect();
-            s.network = self.storage.network();
-            s.disk = self.storage.disk();
+            if self.panels.contains(&config::Panel::Gpu) {
+                s.gpu = self.gpu.collect();
+                s.network = self.storage.network();
+            }
+            if self.panels.contains(&config::Panel::Disk) {
+                s.disk = self.storage.disk();
+            }
+            s.usage = usage::load(&home());
+            if self.panels.contains(&config::Panel::Claude) {
+                s.claude_sessions = usage::claude_sessions(&home());
+            }
         }
         self.ticks += 1;
     }
@@ -148,7 +161,7 @@ fn termination() -> Result<Receiver<()>> {
 
 fn run() -> Result<()> {
     let config = config()?;
-    let mut renderer = renderer()?;
+    let mut renderer = renderer(&config)?;
     let mut output = Output::new(config.brightness, config.upside_down);
     let stop = termination()?;
     let snapshots = collect_in_background(&config);
@@ -266,9 +279,9 @@ fn telemetry() -> Result<()> {
 
 fn snapshot(file: &str, demo: Option<ZonedDateTime>) -> Result<()> {
     let config = config()?;
-    let mut renderer = renderer()?;
+    let mut renderer = renderer(&config)?;
     let canvas = match demo {
-        Some(now) => renderer.render(&demo::monitor(), &now),
+        Some(now) => renderer.render(&demo::monitor(&now), &now),
         None => renderer.render(&read_once(&config), &ZonedDateTime::now()),
     };
     if Path::new(file).extension().is_some_and(|e| e == "jpg") {
@@ -282,14 +295,14 @@ fn snapshot(file: &str, demo: Option<ZonedDateTime>) -> Result<()> {
 
 fn bench(frames: u32) -> Result<()> {
     let config = config()?;
-    let mut renderer = renderer()?;
+    let mut renderer = renderer(&config)?;
     let mut output = Output::new(config.brightness, config.upside_down);
     let start = ZonedDateTime::now();
     let (mut render, mut encode, mut bytes) = (Duration::ZERO, Duration::ZERO, 0);
     for i in 0..frames {
         let now = &start + jiff::Span::new().seconds(i);
         let t = Instant::now();
-        let canvas = renderer.render(&demo::monitor(), &now);
+        let canvas = renderer.render(&demo::monitor(&now), &now);
         render += t.elapsed();
         let t = Instant::now();
         bytes += output.encode(canvas).len();

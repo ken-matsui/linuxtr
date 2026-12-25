@@ -75,6 +75,7 @@ palette! {
     magenta: 217, 70, 239;
     magenta_d: 80, 28, 90;
     bar_bg: 30, 34, 48;
+    claude: 217, 119, 87;
 }
 
 impl Default for Palette {

@@ -1,6 +1,7 @@
 //! Compares a frame with MacTR's own, made from the same telemetry at the same
 //! instant. `scripts/fetch-assets.sh --reference` downloads it.
 
+use linuxtr::config::{Config, Panel};
 use linuxtr::demo;
 use linuxtr::render::{HEIGHT, Renderer, WIDTH};
 use std::path::Path;
@@ -115,11 +116,11 @@ fn pixels((x, y, w, h): Area) -> impl Iterator<Item = (usize, usize)> {
 /// Our frame, and the same with every comparable area taken from the reference.
 /// Also returns how many pixels are comparable.
 fn frames() -> (Picture, Picture, usize) {
-    let mut data = demo::monitor();
+    let time = jiff::civil::date(2026, 4, 2).at(4, 58, 30, 0).to_zoned_datetime(jiff::tz::TimeZone::UTC).unwrap();
+    let mut data = demo::monitor(&time);
     // Since version 1.3.12 a saturated core changes the color of the gauge
     data.cpu.per_core[0] = 79.0;
-    let time = jiff::civil::date(2026, 4, 2).at(4, 58, 30, 0).to_zoned_datetime(jiff::tz::TimeZone::UTC).unwrap();
-    let mut renderer = Renderer::new(Path::new(ASSETS)).unwrap();
+    let mut renderer = Renderer::new(Path::new(ASSETS), Config::default().panels).unwrap();
     let ours = Picture::new(WIDTH, HEIGHT, &renderer.render(&data, &time).data);
     let theirs = reference();
     // Where in the reference each pixel is
@@ -174,4 +175,23 @@ fn shapes_match_the_reference() {
             ("disk chart", (1162, 387, 354, 52), 16.0),
         ],
     );
+}
+
+#[test]
+fn panels_look_the_same_in_every_place() {
+    let now = jiff::Timestamp::UNIX_EPOCH.to_zoned_datetime(jiff::tz::TimeZone::UTC);
+    let data = demo::monitor(&now);
+    let frame = |panels| {
+        let mut renderer = Renderer::new(Path::new(ASSETS), panels).unwrap();
+        renderer.render(&data, &now).data.clone()
+    };
+    use Panel::*;
+    let (a, b) = (frame([Cpu, Gpu, Memory, Claude, Codex]), frame([Codex, Cpu, Gpu, Memory, Claude]));
+    // Four panels of 370 pixels with gaps of 10, after a margin of 14
+    let (left, step, width) = (14 * 4, 380 * 4, (4 * 380 - 10) * 4);
+    let rows = |frame: &[u8]| frame.as_chunks::<{ WIDTH * 4 }>().0.to_vec();
+    for (a, b) in rows(&a).iter().zip(&rows(&b)) {
+        // The edges of curves are rounded differently
+        assert!(a[left..][..width].iter().zip(&b[left + step..]).all(|(a, b)| a.abs_diff(*b) <= 4));
+    }
 }
