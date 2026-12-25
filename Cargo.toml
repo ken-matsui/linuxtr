@@ -2,6 +2,9 @@
 name = "linuxtr"
 version = "0.1.0"
 edition = "2024"
+description = "MacTR's dashboard for the Thermalright Trofeo Vision 9.16 LCD, on Linux"
+repository = "https://github.com/ken-matsui/linuxtr"
+license = "MIT"
 
 [dependencies]
 harfrust = "0.16.2"

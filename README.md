@@ -12,16 +12,18 @@ system.
 [docs/visual-parity.md](docs/visual-parity.md) says how close the picture is to
 the original, and lists every known difference.
 
+This is an unofficial port, not affiliated with MacTR or Thermalright.
+
 ## Install
 
 Needs a Rust toolchain, `curl` and `python3`.
 
     scripts/install.sh
 
-This builds the program, downloads the font, installs everything below
-the home directory, and starts the service now and at every boot. The first time,
-it prints a `sudo` command for the udev rule, which lets your user (and nobody
-else) open this one USB device.
+This builds the program, downloads the font, installs everything below the home
+directory, and starts the service now and at every boot. The first time, it prints
+a `sudo` command for the udev rule, which lets your user (and nobody else) open
+this one USB device.
 
 | Path | Content |
 |---|---|

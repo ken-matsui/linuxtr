@@ -27,11 +27,10 @@ Everything except text is in the right place to the pixel: panels, gauges, bars,
 charts and dividers have the exact colors, and differ by at most 32 levels where
 the edges of curves are antialiased.
 
-The other 25.5 % changed between 1.3.0 and 1.3.24: core bars, GPU
-memory, the place of the network chart, the swap chart, right-aligned values and
-"MacTR Process Load". These follow the source code and use the same drawing
-functions, but no image confirms them. `CHANGED` in `tests/visual.rs` lists the
-areas.
+The other 25.5 % changed between 1.3.0 and 1.3.24: core bars, GPU memory, the
+place of the network chart, the swap chart, right-aligned values and "MacTR
+Process Load". These follow the source code and use the same drawing functions,
+but no image confirms them. `CHANGED` in `tests/visual.rs` lists the areas.
 
 ## On the panel
 
@@ -47,9 +46,9 @@ showed it before.
 - **Fonts.** MacTR uses San Francisco, which Apple licenses only for software on
   its own systems. Here it is Inter. Size, weight, letter spacing and thickness
   are fitted for each text style to the reference image and to one of m1ng-li's
-  version of MacTR, so that text starts, ends and weighs the same to within about a pixel.
-  The shapes of some characters still differ slightly, for example `1`, `%`, `C`
-  and `G`. This causes nearly all the differences in the table.
+  version of MacTR, so that text starts, ends and weighs the same to within about
+  a pixel. The shapes of some characters still differ slightly, for example `1`,
+  `%`, `C` and `G`. This causes nearly all the differences in the table.
 - **Styles without a sample.** The text sizes 11, 12, 17 semibold, 19 medium and
   semibold, 22 regular and 24 regular appear in neither image. They are
   derived from the nearest fitted style and Apple's table of letter spacing.

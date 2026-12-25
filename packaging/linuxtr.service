@@ -1,6 +1,6 @@
 [Unit]
 Description=MacTR dashboard on the Thermalright Trofeo Vision LCD
-Documentation=file:%h/workspace/linuxtr/README.md
+Documentation=https://github.com/ken-matsui/linuxtr
 
 [Service]
 ExecStart=%h/.local/bin/linuxtr run
