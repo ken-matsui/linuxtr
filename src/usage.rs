@@ -123,7 +123,9 @@ fn reset_time(text: &str, now: &ZonedDateTime) -> Option<i64> {
         None => (text, now.clone()),
     };
     let text = text.replace(" at ", ", ");
-    let formats = ["%b %d, %I:%M%p", "%b %d, %I%p", "%b %d, %Y", "%I:%M%p", "%I%p"];
+    // The year is there only if it is not this one
+    let formats =
+        ["%b %d, %I:%M%p", "%b %d, %I%p", "%b %d, %Y, %I:%M%p", "%b %d, %Y, %I%p", "%b %d, %Y", "%I:%M%p", "%I%p"];
     let parsed = formats.iter().find_map(|f| BrokenDownTime::parse(f, &text).ok())?;
     let time = parsed.to_time().unwrap_or(jiff::civil::Time::midnight());
     let at = |date: Date| Some(date.to_datetime(time).to_zoned_datetime(now.time_zone().clone()).ok()?.timestamp());
@@ -475,6 +477,8 @@ mod tests {
         assert_eq!(at("3am (America/New_York)"), "2026-12-26T08:00:00Z");
         assert_eq!(at("Jan 1, 2027 (Asia/Tokyo)"), "2026-12-31T15:00:00Z");
         assert_eq!(at("Jan 2, 9pm (America/New_York)"), "2027-01-03T02:00:00Z");
+        assert_eq!(at("Jan 5, 2027, 9pm (America/New_York)"), "2027-01-06T02:00:00Z");
+        assert_eq!(at("Jan 5, 2027 at 8:59pm (America/New_York)"), "2027-01-06T01:59:00Z");
         assert_eq!(reset_time("soon", &now()), None);
     }
 
